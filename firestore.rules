@@ -1,0 +1,19 @@
+rules_version = '2';
+
+// À coller dans Firebase Console > Firestore > Règles, puis « Publier ».
+// Remplace TON_COURRIEL par le courriel de ton compte propriétaire.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Boutique publique : tout le monde peut LIRE les produits publiés.
+    match /publicProducts/{productId} {
+      allow read: if true;
+      // Seul ton compte peut publier, modifier ou retirer un produit.
+      allow write: if request.auth != null
+                   && request.auth.token.email == "TON_COURRIEL@exemple.com";
+    }
+
+    // Tout le reste (clients, crédits, ventes) n'est PAS dans Firebase.
+    // Tout accès est refusé par défaut.
+  }
+}
