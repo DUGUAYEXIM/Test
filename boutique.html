@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arenita Stars · Boutique</title>
+<meta name="theme-color" content="#0b0b0c">
+<style>
+:root{color-scheme:dark;--bg:#0b0b0c;--card:#151517;--ink:#f3ede0;--muted:#a59c86;--line:rgba(212,175,55,.18);--gold:#d4af37;--gold2:#f3e2a8;--red:#e8858a}
+*{box-sizing:border-box}
+html,body{margin:0;background:radial-gradient(1100px 620px at 50% -12%,#2a2417 0%,#0b0b0c 58%) fixed,#0b0b0c;color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{padding-bottom:110px}
+header{position:sticky;top:0;z-index:5;background:linear-gradient(180deg,#0a0a0a,#050505);border-bottom:1px solid rgba(212,175,55,.35);padding:14px 16px 10px;text-align:center}
+header h1{margin:0;font-family:"Baskerville","Didot","Bodoni 72","Palatino Linotype",Georgia,serif;font-size:20px;letter-spacing:.2em;color:#f0dca2;text-transform:uppercase;font-weight:600}
+header p{margin:4px 0 10px;color:var(--muted);font-size:12px}
+.tools{display:flex;gap:8px;max-width:640px;margin:0 auto}
+input[type=search]{flex:1;background:#0f0f11;color:var(--ink);border:1px solid #3a3426;border-radius:12px;padding:11px 12px;font:inherit}
+input:focus{outline:2px solid rgba(212,175,55,.5);border-color:#b8902f}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px 4px;scrollbar-width:none;max-width:640px;margin:0 auto}
+.chips button{flex:0 0 auto;border:1px solid var(--line);background:#1a1813;color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}
+.chips button.on{background:linear-gradient(135deg,var(--gold2),#c9a13b);color:#17130a;border-color:transparent;font-weight:700}
+main{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 16px;max-width:640px;margin:0 auto}
+@media(min-width:620px){main{grid-template-columns:repeat(3,1fr)}}
+.card{background:linear-gradient(180deg,#18171a,#121214);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.photo{aspect-ratio:1/1;background:#1a1813;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:34px}
+.photo img{width:100%;height:100%;object-fit:cover;display:block}
+.body{padding:10px 10px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.name{font-weight:700;font-size:14px;line-height:1.25}
+.sec{color:var(--muted);font-size:12px}
+.price{font-weight:800;color:#f0dca2;font-size:15px;margin-top:auto}
+.stock{font-size:12px;color:var(--muted)}
+.stock.out{color:var(--red)}
+.add{margin-top:4px;border:0;border-radius:12px;padding:10px;font:inherit;font-weight:700;background:linear-gradient(135deg,var(--gold2),#c9a13b);color:#17130a;cursor:pointer}
+.add[disabled]{background:#2a2620;color:var(--muted);cursor:not-allowed}
+.qty{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px}
+.qty button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:#1a1813;color:#f0dca2;font-size:18px;cursor:pointer}
+.qty span{font-weight:700;min-width:24px;text-align:center}
+.empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:40px 0}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(8,8,9,.97);border-top:1px solid rgba(212,175,55,.35);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:12px;backdrop-filter:blur(8px)}
+.bar .tot{flex:1}
+.bar .tot small{display:block;color:var(--muted)}
+.bar .tot b{font-size:18px;color:#f0dca2}
+.wa{border:0;border-radius:14px;padding:14px 18px;font:inherit;font-weight:800;background:#25d366;color:#06120b;cursor:pointer}
+.wa[disabled]{background:#2a2620;color:var(--muted);cursor:not-allowed}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:9}
+.modal.on{display:flex}
+.sheet{background:#121214;border-top:1px solid rgba(212,175,55,.3);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));width:100%;max-width:640px;max-height:85vh;overflow:auto}
+.sheet h2{margin:0 0 10px;font-family:"Baskerville","Didot",Georgia,serif;color:#f0dca2;font-size:18px;letter-spacing:.06em}
+.line{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.sheet label{display:block;color:var(--muted);font-size:13px;margin:12px 0 4px}
+.sheet input,.sheet textarea{width:100%;background:#0f0f11;color:var(--ink);border:1px solid #3a3426;border-radius:12px;padding:11px 12px;font:inherit}
+.sheet .row{display:flex;gap:8px;margin-top:14px}
+.btn{flex:1;border:0;border-radius:12px;padding:13px;font:inherit;font-weight:700;cursor:pointer}
+.btn.ghost{background:#1a1813;color:var(--ink);border:1px solid var(--line)}
+.btn.go{background:#25d366;color:#06120b}
+.note{color:var(--muted);font-size:12px;margin-top:10px}
+.err{color:var(--red);padding:30px 16px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>Arenita Stars</h1>
+  <p>Choisis tes produits, puis commande sur WhatsApp</p>
+  <div class="tools"><input type="search" id="q" placeholder="Rechercher un produit…" autocomplete="off"></div>
+</header>
+<div class="chips" id="chips"></div>
+<main id="grid"><div class="empty">Chargement du catalogue…</div></main>
+
+<div class="bar">
+  <div class="tot"><small id="count">Panier vide</small><b id="total">0 COP</b></div>
+  <button class="wa" id="order" disabled>Commander sur WhatsApp</button>
+</div>
+
+<div class="modal" id="modal">
+  <div class="sheet">
+    <h2>Ta commande</h2>
+    <div id="lines"></div>
+    <label for="nm">Ton nom</label>
+    <input id="nm" autocomplete="name" placeholder="Nom et prénom">
+    <label for="ad">Adresse ou remarque (facultatif)</label>
+    <textarea id="ad" rows="2" placeholder="Livraison, quartier, précisions…"></textarea>
+    <div class="row">
+      <button class="btn ghost" id="close">Retour</button>
+      <button class="btn go" id="send">Envoyer sur WhatsApp</button>
+    </div>
+    <p class="note">Le message s’ouvre dans WhatsApp. Tu n’as rien d’autre à faire : je confirme ta commande et le paiement avec toi.</p>
+  </div>
+</div>
+
+<script>
+// ===== À MODIFIER : ton numéro WhatsApp, avec l’indicatif du pays, sans + ni espaces (ex. 573001234567)
+const WA_NUMBER = '573000000000';
+const CAT_URL = 'catalogue.json';
+const CART_KEY = 'arenita-cart-v1';
+
+let items = [], section = 'Toutes', query = '';
+let cart = JSON.parse(localStorage.getItem(CART_KEY) || '{}');
+const $ = s => document.querySelector(s);
+const fmt = n => Math.round(n).toLocaleString('fr-FR') + ' COP';
+const save = () => localStorage.setItem(CART_KEY, JSON.stringify(cart));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function load(){
+  try{
+    const r = await fetch(CAT_URL, {cache:'no-cache'});
+    if(!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    items = (d.items || []).filter(p => p.name);
+    // retire du panier ce qui n'existe plus ou n'a plus de stock
+    Object.keys(cart).forEach(id => {
+      const p = items.find(x => x.id === id);
+      if(!p) delete cart[id]; else cart[id] = Math.min(cart[id], p.stock);
+      if(cart[id] <= 0) delete cart[id];
+    });
+    save();
+    render();
+  }catch(e){
+    $('#grid').innerHTML = '<div class="err">Le catalogue n’est pas disponible pour le moment.</div>';
+  }
+}
+
+function sections(){
+  const set = [...new Set(items.map(p => p.section))].sort((a,b)=>a.localeCompare(b,'fr'));
+  return ['Toutes', ...set];
+}
+
+function filtered(){
+  const q = query.trim().toLowerCase();
+  return items.filter(p =>
+    (section === 'Toutes' || p.section === section) &&
+    (!q || (p.name + ' ' + p.section + ' ' + (p.brand||'')).toLowerCase().includes(q))
+  ).sort((a,b) => a.name.localeCompare(b.name,'fr'));
+}
+
+function render(){
+  $('#chips').innerHTML = sections().map(s =>
+    `<button class="${s===section?'on':''}" data-sec="${esc(s)}">${esc(s)}</button>`).join('');
+  const list = filtered();
+  $('#grid').innerHTML = list.length ? list.map(p => {
+    const q = cart[p.id] || 0;
+    const out = p.stock <= 0;
+    const photo = p.photo ? `<img src="${esc(p.photo)}" alt="${esc(p.name)}" loading="lazy">` : '📦';
+    const action = out
+      ? `<button class="add" disabled>Épuisé</button>`
+      : q
+        ? `<div class="qty"><button data-dec="${esc(p.id)}">−</button><span>${q}</span><button data-inc="${esc(p.id)}" ${q>=p.stock?'disabled':''}>+</button></div>`
+        : `<button class="add" data-inc="${esc(p.id)}">Ajouter</button>`;
+    return `<article class="card">
+      <div class="photo">${photo}</div>
+      <div class="body">
+        <div class="name">${esc(p.name)}</div>
+        <div class="sec">${esc(p.section)}${p.brand?' · '+esc(p.brand):''}</div>
+        <div class="price">${fmt(p.price)}</div>
+        <div class="stock ${out?'out':''}">${out?'Rupture de stock':'Disponible : '+p.stock}</div>
+        ${action}
+      </div></article>`;
+  }).join('') : '<div class="empty">Aucun produit trouvé.</div>';
+  updateBar();
+}
+
+function updateBar(){
+  const ids = Object.keys(cart);
+  const count = ids.reduce((a,id)=>a+cart[id],0);
+  const total = ids.reduce((a,id)=>{const p=items.find(x=>x.id===id);return a+(p?p.price*cart[id]:0)},0);
+  $('#count').textContent = count ? count + ' article(s)' : 'Panier vide';
+  $('#total').textContent = fmt(total);
+  $('#order').disabled = !count;
+}
+
+function change(id, delta){
+  const p = items.find(x => x.id === id);
+  if(!p) return;
+  const q = Math.max(0, Math.min(p.stock, (cart[id]||0) + delta));
+  if(q) cart[id] = q; else delete cart[id];
+  save(); render();
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button');
+  if(!t) return;
+  if(t.dataset.sec !== undefined){ section = t.dataset.sec; render(); return; }
+  if(t.dataset.inc !== undefined){ change(t.dataset.inc, 1); return; }
+  if(t.dataset.dec !== undefined){ change(t.dataset.dec, -1); return; }
+});
+$('#q').addEventListener('input', e => { query = e.target.value; render(); });
+
+function openOrder(){
+  const ids = Object.keys(cart);
+  $('#lines').innerHTML = ids.map(id => {
+    const p = items.find(x => x.id === id);
+    return `<div class="line"><span>${esc(p.name)} × ${cart[id]}</span><b>${fmt(p.price*cart[id])}</b></div>`;
+  }).join('') + `<div class="line"><span>Total</span><b>${fmt(ids.reduce((a,id)=>{const p=items.find(x=>x.id===id);return a+p.price*cart[id]},0))}</b></div>`;
+  $('#modal').classList.add('on');
+}
+$('#order').onclick = openOrder;
+$('#close').onclick = () => $('#modal').classList.remove('on');
+$('#modal').addEventListener('click', e => { if(e.target.id==='modal') $('#modal').classList.remove('on'); });
+$('#send').onclick = () => {
+  const name = $('#nm').value.trim();
+  if(!name){ $('#nm').focus(); return; }
+  const note = $('#ad').value.trim();
+  const ids = Object.keys(cart);
+  let total = 0;
+  const lines = ids.map(id => {
+    const p = items.find(x => x.id === id);
+    total += p.price * cart[id];
+    return `- ${cart[id]} x ${p.name} = ${fmt(p.price*cart[id])}`;
+  });
+  const msg = [
+    'Bonjour, je voudrais commander :',
+    ...lines,
+    '',
+    'Total : ' + fmt(total),
+    'Nom : ' + name,
+    note ? 'Adresse / remarque : ' + note : ''
+  ].filter((l,i,arr)=> l !== '' || (i>0 && arr[i-1] !== '')).join('\n');
+  window.open('https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(msg), '_blank');
+};
+
+load();
+</script>
+</body>
+</html>
