@@ -316,7 +316,14 @@ function publicDoc(p,k){
     price:promoOn?promo:price, oldPrice:promoOn?price:0, promo:promoOn, featured:!!p.featured,
     stock:Math.max(0,k.stock(p)), photo, visible:true};
 }
-function desiredPublic(){const k=calc();const out={};S.products.forEach(p=>{if(p.archived||p.deleted||p.online===false)return;out[p.id]=publicDoc(p,k)});return out}
+const THUMBS=new Map();
+function shrinkPhoto(src){
+  if(!src||src.length<60000) return Promise.resolve(src||'');
+  const key=src.length+':'+src.slice(-40);
+  if(THUMBS.has(key)) return Promise.resolve(THUMBS.get(key));
+  return new Promise(res=>{const im=new Image();im.onload=()=>{const m=Math.min(1,480/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*m));c.height=Math.max(1,Math.round(im.height*m));c.getContext('2d').drawImage(im,0,0,c.width,c.height);const out=c.toDataURL('image/jpeg',0.8);THUMBS.set(key,out);res(out)};im.onerror=()=>res('');im.src=src});
+}
+async function desiredPublic(){const k=calc();const out={};for(const p of S.products){if(p.archived||p.deleted||p.online===false)continue;const photo=await shrinkPhoto(p.photo);out[p.id]=publicDoc({...p,photo},k)}return out}
 function schedulePublish(delay){if(!PUB.ok)return;clearTimeout(PUB.timer);PUB.timer=setTimeout(()=>publishNow(),delay??1500)}
 function onDataChange(c){if(c==='products'||c==='sales'||c==='moves')schedulePublish()}
 async function publishNow(){
@@ -325,7 +332,7 @@ async function publishNow(){
   if(PUB.running){PUB.again=true;return}
   PUB.running=true;
   try{
-    const want=desiredPublic(); const ops=[];
+    const want=await desiredPublic(); const ops=[];
     Object.keys(want).forEach(id=>{const j=JSON.stringify(want[id]); if(PUB.last[id]!==j) ops.push({op:'set',id,data:want[id],j})});
     Object.keys(PUB.last).forEach(id=>{if(!want[id]) ops.push({op:'del',id})});
     for(let i=0;i<ops.length;i+=400){
