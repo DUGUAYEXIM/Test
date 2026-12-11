@@ -159,6 +159,38 @@ body{background:transparent}
 .wafloat span{display:none}
 #cartModal .sheet .wa{width:100%;margin-top:16px}
 #cartModal .sheet .ghost{width:100%;margin-top:8px;min-height:46px;border-radius:14px;background:none;border:1px solid var(--line2);color:var(--plat);cursor:pointer;font:inherit}
+
+/* ===== Finition : mise en page professionnelle ===== */
+.wafloat{display:none!important}
+.logo{width:46px;height:46px}
+.grid{gap:14px;max-width:1120px;margin:0 auto}
+@media(min-width:980px){.grid{grid-template-columns:repeat(4,1fr)}}
+.card{border-radius:18px;box-shadow:0 10px 28px rgba(0,0,0,.35)}
+.photo{height:auto;aspect-ratio:1/1;background:radial-gradient(circle at 50% 40%,#fbf8f5 0%,#efe8e2 100%)}
+.photo img{padding:14px}
+.body{padding:14px 14px 16px;gap:6px}
+.name{font-size:15px;line-height:1.3;min-height:40px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sub{font-size:12px;min-height:16px}
+.body .oldp{margin-top:auto}
+.body .price{margin-top:auto}
+.body .oldp + .price{margin-top:0}
+.body .add,.body .qty{width:100%;margin-top:8px}
+.body .add{min-height:44px;border-radius:14px}
+.body .qty{justify-content:space-between}
+.bar{padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:rgba(10,9,8,.97);border-top:1px solid rgba(214,160,130,.25);box-shadow:0 -12px 30px rgba(0,0,0,.45);gap:14px}
+.bar .tot{display:flex;flex-direction:column;gap:2px;min-width:0}
+.bar .tot small{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.bar .tot b{font-size:18px;font-weight:800;color:#f6dccb;white-space:nowrap}
+.bar .cartlink{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#d9a68a;text-transform:none;letter-spacing:0}
+.bar .cartlink::after{content:"▲";font-size:9px}
+.bar .wa{min-height:50px;padding:0 22px;white-space:nowrap;border-radius:16px;font-size:15px}
+#cartModal .sheet{border-radius:22px 22px 0 0}
+
+.body{justify-content:flex-start}
+.body .oldp,.body .price{margin-top:0}
+.body .add,.body .qty{margin-top:auto;padding-top:8px}
+
+@media(min-width:980px){main{max-width:1120px}.steps,.meta,.hero{max-width:900px}.faq,.contact{max-width:900px}}
 </style>
 <script src="config.js"></script>
 </head>
@@ -194,7 +226,7 @@ body{background:transparent}
 <a class="wafloat" id="wafloat" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M20.5 3.5A11 11 0 0 0 3.2 17.3L2 22l4.8-1.2A11 11 0 1 0 20.5 3.5zm-8.5 17a9 9 0 0 1-4.6-1.3l-.3-.2-2.9.8.8-2.8-.2-.3A9 9 0 1 1 12 20.5zm5-6.7c-.3-.1-1.6-.8-1.8-.9-.2-.1-.4-.1-.6.1-.2.3-.7.9-.8 1-.2.2-.3.2-.6.1-.3-.1-1.2-.4-2.3-1.4-.8-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.8-2c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.1 4.9 4.3 2.4.9 2.9.8 3.4.7.6-.1 1.6-.7 1.8-1.3.2-.6.2-1.2.2-1.3-.1-.1-.3-.2-.6-.3z"/></svg><span>WhatsApp</span></a>
 
 <div class="bar">
-  <button class="tot" id="openCart" type="button"><small id="count"></small><b id="total"></b><span class="cartlink">Voir mon panier ▲</span></button>
+  <button class="tot" id="openCart" type="button"><small id="count"></small><b id="total"></b><span class="cartlink" data-i18n="cartView">Voir mon panier</span></button>
   <button class="wa" id="order" disabled data-i18n="orderBtn"></button>
 </div>
 
@@ -206,11 +238,11 @@ body{background:transparent}
 </aside>
 <div class="modal" id="cartModal">
   <div class="sheet">
-    <h2>Mon panier</h2>
+    <h2 data-i18n="cartTitle">Mon panier</h2>
     <div id="cartLines"></div>
-    <div class="line" style="border:0;padding-top:14px"><span><b>Total</b></span><b id="cartTotal"></b></div>
-    <button class="wa" id="cartOrder" type="button">Commander sur WhatsApp</button>
-    <button class="ghost" id="cartClose" type="button">Continuer mes achats</button>
+    <div class="line" style="border:0;padding-top:14px"><span><b data-i18n="total">Total</b></span><b id="cartTotal"></b></div>
+    <button class="wa" id="cartOrder" type="button" data-i18n="cartOrder">Commander sur WhatsApp</button>
+    <button class="ghost" id="cartClose" type="button" data-i18n="cartContinue">Continuer mes achats</button>
   </div>
 </div>
 <div class="modal" id="modal">
@@ -255,7 +287,8 @@ const EMBEDDED_CATALOGUE = null;
 // ===== TEXTES : français et espagnol =====
 const L = {
   fr: {
-    title: 'Arenita Stars · Boutique', searchPh: 'Chercher un produit, une section, une marque…',
+    title: 'Arenita Stars · Boutique', searchPh: 'Chercher un produit…',
+    categories:'Catégories', cartTitle:'Mon panier', cartOrder:'Commander sur WhatsApp', cartContinue:'Continuer mes achats', cartView:'Voir mon panier', cartNone:'Ton panier est vide.', promo:'Promo', featured:'Coup de cœur',
     tagline: 'Choisis tes produits, puis commande sur WhatsApp.',
     s1: 'Choisis', s2: 'Envoie', s3: 'Reçois', all: 'Toutes',
     products: n => n + ' produit' + (n > 1 ? 's' : ''), results: (n, q) => n + ' résultat' + (n > 1 ? 's' : '') + ' pour « ' + q + ' »',
@@ -276,7 +309,8 @@ const L = {
     contactTitle: 'Nous contacter', phoneLabel: 'WhatsApp : ', waHello: 'Bonjour, j’ai une question sur vos produits.', locale: 'fr-FR'
   },
   es: {
-    title: 'Arenita Stars · Tienda', searchPh: 'Buscar un producto, una sección, una marca…',
+    title: 'Arenita Stars · Tienda', searchPh: 'Buscar un producto…',
+    categories:'Categorías', cartTitle:'Mi carrito', cartOrder:'Pedir por WhatsApp', cartContinue:'Seguir comprando', cartView:'Ver mi carrito', cartNone:'Tu carrito está vacío.', promo:'Oferta', featured:'Destacado',
     tagline: 'Elige tus productos y luego haz tu pedido por WhatsApp.',
     s1: 'Elige', s2: 'Envía', s3: 'Recibe', all: 'Todas',
     products: n => n + ' producto' + (n > 1 ? 's' : ''), results: (n, q) => n + ' resultado' + (n > 1 ? 's' : '') + ' para « ' + q + ' »',
@@ -298,7 +332,8 @@ const L = {
   },
     en: {
       title: "Arenita Stars · Shop",
-      searchPh: "Search a product, a section, a brand…",
+      categories:'Categories', cartTitle:'My cart', cartOrder:'Order on WhatsApp', cartContinue:'Keep shopping', cartView:'View my cart', cartNone:'Your cart is empty.', promo:'Sale', featured:'Featured',
+      searchPh: "Search products…",
       tagline: "Choose your products, then order on WhatsApp.",
       s1: "Choose",
       s2: "Send",
@@ -445,7 +480,7 @@ function card(p){
   return '<article class="card"><div class="photo">' + photo + '</div><div class="body">'
     + '<div class="name">' + esc(pname(p)) + '</div>'
     + '<div class="sub">' + esc(secLabel(p.section)) + (p.brand ? ' · ' + esc(p.brand) : '') + '</div>'
-    + (p.promo ? '<div class="oldp">' + fmt(p.oldPrice) + '</div>' : '') + '<div class="price">' + fmt(p.price) + '</div>' + badge + (p.promo ? '<span class="badge promo">' + (lang==='fr'?'Promo':lang==='en'?'Sale':'Oferta') + '</span>' : '') + (p.featured ? '<span class="badge star">★</span>' : '') + action + '</div></article>';
+    + (p.promo ? '<div class="oldp">' + fmt(p.oldPrice) + '</div>' : '') + '<div class="price">' + fmt(p.price) + '</div>' + badge + (p.promo ? '<span class="badge promo">' + t('promo') + '</span>' : '') + (p.featured ? '<span class="badge star">★ '+t('featured')+'</span>' : '') + action + '</div></article>';
 }
 function render(){
   const matched = items.filter(matches);
@@ -455,7 +490,7 @@ function render(){
   $('#cats').innerHTML = cats.map(([label,n,key]) =>
     '<button class="' + (key === section ? 'on' : '') + '" data-sec="' + esc(key) + '">' + esc(label) + ' <small>' + n + '</small></button>').join('');
   $('#dnav').innerHTML = $('#cats').innerHTML;
-  $('#dtitle').textContent = lang === 'fr' ? 'Catégories' : (lang === 'en' ? 'Categories' : 'Categorías');
+  $('#dtitle').textContent = t('categories');
   const list = matched.filter(p => section === 'Toutes' || p.section === section);
   $('#search').classList.toggle('has', !!query);
   $('#meta').textContent = query ? t('results')(list.length, query.trim()) : t('products')(items.length);
@@ -565,7 +600,7 @@ function renderCart(){
     return '<div class="cartrow"><div class="nm"><b>'+esc(pname(p))+'</b><small class="muted">'+fmt(p.price)+'</small></div>'
       +'<div class="qty"><button type="button" data-cd="'+esc(id)+'" data-d="-1">−</button><span>'+cart[id]+'</span><button type="button" data-cd="'+esc(id)+'" data-d="1"'+(cart[id]>=p.stock?' disabled':'')+'>+</button></div>'
       +'<div class="sum">'+fmt(p.price*cart[id])+'</div></div>';
-  }).join('') : '<p class="muted" style="padding:20px 0">Votre panier est vide.</p>';
+  }).join('') : '<p class="muted" style="padding:20px 0">'+t('cartNone')+'</p>';
   const tot=ids.reduce((a,id)=>{const p=items.find(x=>x.id===id);return a+p.price*cart[id]},0);
   $('#cartTotal').textContent=fmt(tot);
   $('#cartOrder').disabled=!ids.length;
