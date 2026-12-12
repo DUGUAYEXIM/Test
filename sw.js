@@ -1,5 +1,3 @@
-// Service worker : la version en ligne est toujours prioritaire.
-// Le cache ne sert que lorsqu'il n'y a pas de connexion.
 const CACHE='gc-v22';
 const SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./logo-mono.png','./logo-wordmark.png','./boutique.html','./config.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>Promise.allSettled(SHELL.map(u=>c.add(new Request(u,{cache:'reload'}))))).then(()=>self.skipWaiting()))});
