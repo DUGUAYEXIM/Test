@@ -302,11 +302,14 @@ body{background:transparent}
 
 <script>
 // ===== CONFIGURATION : modifie ces lignes =====
-const WA_NUMBER = '573000000000';   // ton WhatsApp, avec l’indicatif du pays, sans + ni espaces (ex. 573001234567)
+const WA_NUMBER = '14184783098';   // WhatsApp Arenita Stars : +1 (418) 478-3098
+const WA_DISPLAY = '+1 (418) 478-3098';   // ton WhatsApp, avec l’indicatif du pays, sans + ni espaces (ex. 573001234567)
 const SHOP = {
-  address: { fr: 'Adresse : à compléter', es: 'Dirección: por completar' },
-  hours:   { fr: 'Horaires : à compléter', es: 'Horario: por completar' }
-};
+  address: {
+    fr: 'Adresses :<br>Cra. 59 #27B-510, Bello, Antioquia, Colombie<br>Montelibano, Córdoba, Colombie',
+    es: 'Direcciones:<br>Cra. 59 #27B-510, Bello, Antioquia, Colombia<br>Montelibano, Córdoba, Colombia',
+    en: 'Addresses:<br>Cra. 59 #27B-510, Bello, Antioquia, Colombia<br>Montelibano, Córdoba, Colombia' },
+  hours:   { fr: 'Horaires : à compléter', es: 'Horario: por completar', en: 'Hours: to be confirmed' } };
 const CAT_URL = 'catalogue.json';
 const CART_KEY = 'arenita-cart-v1';
 const LANG_KEY = 'arenita-lang';
@@ -450,8 +453,8 @@ function applyLang(){
   document.querySelectorAll('#langs button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
   document.querySelectorAll('[data-i18n]').forEach(el => { el.innerHTML = t(el.dataset.i18n); });
   $('#tagline').textContent = t('tagline');
-  $('#cAddress').textContent = SHOP.address[lang];
-  $('#cPhone').textContent = t('phoneLabel') + WA_NUMBER.replace(/^(\d{2})(\d{3})(\d{3})(\d+)$/, '+$1 $2 $3 $4');
+  $('#cAddress').innerHTML = SHOP.address[lang];
+  $('#cPhone').textContent = t('phoneLabel') + WA_DISPLAY;
   $('#cHours').textContent = SHOP.hours[lang];
   $('#wafloat').href = 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(t('waHello'));
   $('#lines').dataset.open = '';
