@@ -346,7 +346,7 @@ function shrinkPhoto(src){
 }
 async function desiredPublic(){const k=calc();const out={};for(const p of S.products){if(p.archived||p.deleted||p.online===false)continue;const photo=await shrinkPhoto(p.photo);out[p.id]=publicDoc({...p,photo},k)}return out}
 function schedulePublish(delay){if(!PUB.ok)return;clearTimeout(PUB.timer);PUB.timer=setTimeout(()=>publishNow(),delay??1500)}
-function onDataChange(c){if(c==='products'||c==='sales'||c==='moves')schedulePublish()}
+function onDataChange(c){if(c==='products'||c==='sales'||c==='moves')schedulePublish();if(c==='products'||c==='customers')schedulePrivate()}
 async function publishNow(){
   if(!PUB.ok||!PUB.user) return;
   if(!COLS.every(k=>SYNC[k])||!S.products.length) return;
@@ -366,6 +366,51 @@ async function publishNow(){
   }catch(e){PUB.err=(e&&e.message)||String(e)}
   finally{PUB.running=false; if(PUB.again){PUB.again=false;schedulePublish(500)}}
 }
+/* ---------- synchro privée (vendeurs) : produits, coûts, clients, comptes clients ----------
+   Seul le compte administrateur connecté écrit ici. Les coûts et comptes clients restent admin seulement. */
+const PRIV={timer:null,running:false,again:false,last:{},err:''};
+try{PRIV.last=JSON.parse(localStorage.getItem('priv-last')||'{}')||{}}catch(e){}
+async function desiredPrivate(){
+  const k=calc(), products={}, productCosts={}, customers={}, customerAccounts={};
+  for(const p of S.products){
+    if(p.archived||p.deleted) continue;
+    const photo=await shrinkPhoto(p.photo);
+    products[p.id]=publicDoc({...p,photo},k);
+    productCosts[p.id]={cost:+p.cost||0,costCur:p.costCur||'COP',min:+p.min||0};
+  }
+  for(const c of S.customers){
+    if(c.deleted) continue;
+    customers[c.id]={name:c.name||'',phone:c.phone||''};
+    customerAccounts[c.id]={email:c.email||'',doc:c.doc||'',notes:c.notes||'',created:c.created||''};
+  }
+  return {products,productCosts,customers,customerAccounts};
+}
+async function publishPrivate(){
+  if(!PUB.ok||!PUB.user) return;
+  if(!COLS.every(k=>SYNC[k])) return;
+  if(PRIV.running){PRIV.again=true;return}
+  PRIV.running=true;
+  try{
+    const want=await desiredPrivate(), ops=[];
+    Object.keys(want).forEach(col=>{
+      const w=want[col];
+      Object.keys(w).forEach(id=>{const key=col+'/'+id,j=JSON.stringify(w[id]);if(PRIV.last[key]!==j)ops.push({op:'set',col,id,key,data:w[id],j})});
+      Object.keys(PRIV.last).forEach(key=>{if(key.startsWith(col+'/')){const id=key.slice(col.length+1);if(!w[id])ops.push({op:'del',col,id,key})}});
+    });
+    for(let i=0;i<ops.length;i+=400){
+      const part=ops.slice(i,i+400), b=PUB.db.batch();
+      part.forEach(o=>{const ref=PUB.db.collection(o.col).doc(o.id);if(o.op==='set')b.set(ref,o.data);else b.delete(ref)});
+      await b.commit();
+      part.forEach(o=>{if(o.op==='set')PRIV.last[o.key]=o.j;else delete PRIV.last[o.key]});
+    }
+    localStorage.setItem('priv-last',JSON.stringify(PRIV.last)); PRIV.err='';
+  }catch(e){
+    const msg=(e&&e.message)||String(e);
+    if(msg!==PRIV.err){PRIV.err=msg;toast('Synchro vendeurs impossible : '+msg)}
+  }
+  finally{PRIV.running=false;if(PRIV.again){PRIV.again=false;schedulePrivate(500)}}
+}
+function schedulePrivate(delay){if(!PUB.ok)return;clearTimeout(PRIV.timer);PRIV.timer=setTimeout(()=>publishPrivate(),delay??1500)}
 function openShopSheet(){
   const closeOnly=(el,close)=>{el.querySelector('#sx').onclick=close};
   if(!shopReady()) return sheet('Boutique en ligne','<div class="note">La boutique n’est pas encore reliée. Renseigne <b>config.js</b> (voir le README).</div>','<button class="btn block" id="sx">Fermer</button>',closeOnly);
