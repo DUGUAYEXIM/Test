@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0908">
+<meta name="robots" content="noindex,nofollow">
+<title>Connexion · Arenita Stars</title>
+<style>
+  :root{--bg:#0a0908;--card:#1a1310;--line:rgba(214,160,130,.18);--line2:rgba(214,160,130,.34);--ink:#f7efe8;--muted:#b7a79a;--rose:#d9a68a;--shine:linear-gradient(135deg,#f6dccb 0%,#d9a68a 48%,#9c6a50 100%);--bad:#e8858a;--ok:#8fd19e}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:var(--bg)}
+  body{font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);
+    background:radial-gradient(900px 560px at 50% -12%,#2c1f16 0%,#0a0908 62%) fixed,var(--bg);
+    display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px 18px calc(24px + env(safe-area-inset-bottom,0px))}
+  [hidden]{display:none!important}
+  .box{width:100%;max-width:392px;text-align:center}
+  .logo{width:min(220px,62%);height:auto;display:block;margin:0 auto 6px}
+  .logo-fallback{font-family:Georgia,serif;letter-spacing:.3em;color:var(--rose);font-size:14px;margin:0 0 6px}
+  .title{font-size:24px;font-weight:700;margin:14px 0 4px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 22px}
+  .card{background:linear-gradient(180deg,#1f1611,#130e0b);border:1px solid var(--line);border-radius:22px;padding:22px;text-align:left;box-shadow:0 22px 50px rgba(0,0,0,.5)}
+  label{display:block;font-size:13px;color:var(--muted);font-weight:700;margin:14px 0 6px}
+  label:first-of-type{margin-top:0}
+  input{width:100%;min-height:52px;padding:12px 14px;border:1px solid var(--line2);border-radius:14px;background:#0e0b09;color:var(--ink);font:inherit;font-size:16px}
+  input:focus{outline:2px solid var(--rose);outline-offset:1px;border-color:transparent}
+  button.primary{width:100%;min-height:54px;margin-top:20px;border:0;border-radius:14px;background:var(--shine);color:#17130a;font:inherit;font-size:17px;font-weight:800;cursor:pointer;box-shadow:0 10px 26px rgba(168,112,79,.3)}
+  button.primary:disabled{opacity:.55;cursor:wait}
+  .links{margin-top:14px;text-align:center}
+  .links button{background:none;border:0;color:var(--muted);font:inherit;font-size:14px;cursor:pointer;min-height:44px;padding:0 8px;text-decoration:underline;text-underline-offset:3px}
+  .msg{margin-top:14px;padding:12px 14px;border-radius:14px;font-size:14px;text-align:center}
+  .msg.err{background:rgba(232,133,138,.12);border:1px solid rgba(232,133,138,.4);color:var(--bad)}
+  .msg.ok{background:rgba(143,209,158,.12);border:1px solid rgba(143,209,158,.4);color:var(--ok)}
+  .spin{display:inline-block;width:16px;height:16px;border:2px solid #17130a;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-3px;margin-right:8px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .foot{margin-top:22px;color:var(--muted);font-size:12px}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head>
+<body>
+<main class="box">
+  <img class="logo" src="logo-wordmark.png" alt="Arenita Stars" onerror="this.replaceWith(Object.assign(document.createElement('p'),{className:'logo-fallback',textContent:'ARENITA STARS'}))">
+  <h1 class="title">Connexion</h1>
+  <p class="sub">Espace administration et vendeurs</p>
+
+  <form class="card" id="form" novalidate>
+    <label for="em">Courriel</label>
+    <input id="em" type="email" name="username" autocomplete="username" inputmode="email" autocapitalize="off" required>
+    <label for="pw">Mot de passe</label>
+    <input id="pw" type="password" name="password" autocomplete="current-password" required>
+    <button class="primary" id="go" type="submit">Se connecter</button>
+  </form>
+
+  <div class="links"><button type="button" id="reset">Mot de passe oublié ?</button></div>
+  <div id="msg"></div>
+  <p class="foot">Tu restes connecté sur cet appareil.</p>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyAA1ofRAZI6qgOaMqKwKxbwDSzHDEsTS1Y",
+    authDomain: "arenita-7f279.firebaseapp.com",
+    projectId: "arenita-7f279",
+    storageBucket: "arenita-7f279.firebasestorage.app",
+    messagingSenderId: "88200319491",
+    appId: "1:88200319491:web:4627dc1bb549c04e7b3436"
+  };
+  const $ = s => document.querySelector(s);
+  const msg = (t, kind) => { $('#msg').innerHTML = t ? `<div class="msg ${kind}"></div>` : ''; if(t) $('#msg .msg').textContent = t; };
+
+  let auth, db, routing = false;
+  try{
+    if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+    auth = firebase.auth();
+    db = firebase.firestore();
+    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
+  }catch(e){
+    msg('Connexion au serveur impossible. Vérifie ta connexion Internet.', 'err');
+  }
+
+  // Redirection selon le rôle : admin -> gestion, vendeur -> espace vendeur
+  async function route(u){
+    if(routing) return; routing = true;
+    msg('Ouverture de ton espace…', 'ok');
+    try{
+      const a = await db.collection('admins').doc(u.uid).get();
+      if(a.exists){ location.replace('index.html'); return; }
+      const s = await db.collection('sellers').doc(u.uid).get();
+      if(s.exists && s.data().active === true){ location.replace('vendeur.html'); return; }
+      await auth.signOut();
+      routing = false;
+      msg('Ce compte n’a pas d’accès. Demande à l’administrateur.', 'err');
+    }catch(e){
+      routing = false;
+      msg('Impossible de vérifier ton compte. Réessaie.', 'err');
+    }
+  }
+
+  if(auth){
+    auth.onAuthStateChanged(u => { if(u) route(u); });
+  }
+
+  $('#form').addEventListener('submit', async e => {
+    e.preventDefault();
+    if(!auth) return;
+    const em = $('#em').value.trim(), pw = $('#pw').value;
+    if(!em || !pw) return msg('Entre ton courriel et ton mot de passe.', 'err');
+    const b = $('#go'); b.disabled = true; b.innerHTML = '<span class="spin"></span>Connexion…';
+    msg('', '');
+    try{
+      await auth.signInWithEmailAndPassword(em, pw);
+    }catch(x){
+      const codes = {
+        'auth/invalid-email': 'Ce courriel n’est pas valide.',
+        'auth/network-request-failed': 'Pas de connexion Internet.',
+        'auth/too-many-requests': 'Trop de tentatives. Réessaie dans quelques minutes.'
+      };
+      msg(codes[x.code] || 'Courriel ou mot de passe incorrect.', 'err');
+    }finally{
+      b.disabled = false; b.textContent = 'Se connecter';
+    }
+  });
+
+  $('#reset').onclick = async () => {
+    if(!auth) return;
+    const em = $('#em').value.trim();
+    if(!em) return msg('Écris ton courriel, puis touche « Mot de passe oublié ».', 'err');
+    try{ await auth.sendPasswordResetEmail(em); msg('Un lien de réinitialisation a été envoyé à ' + em + '.', 'ok'); }
+    catch(x){ msg('Impossible d’envoyer le lien. Vérifie le courriel.', 'err'); }
+  };
+})();
+</script>
+</body>
+</html>
