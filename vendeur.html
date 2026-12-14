@@ -430,6 +430,8 @@ const digits = s => String(s||'').replace(/\D/g,'');
 // Code / SKU : on ignore espaces, tirets, zéros de tête et la casse
 const codeKey = c => String(c||'').replace(/[\s-]/g,'').toUpperCase().replace(/^0+(?=.)/,'');
 const sameCode = (a,b) => { const x=codeKey(a), y=codeKey(b); return !!x && x===y; };
+// SKU affiché : code (code-barres / référence), sinon sku, sinon identifiant du produit
+const skuOf = p => String((p && (p.code || p.sku || p.id)) || '').trim();
 const stockClass = n => n<=0 ? 'v-no' : (n<=2 ? 'v-low' : 'v-ok');
 function toast(text){ const el=$('#toast'); el.textContent=text; el.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>{el.hidden=true}, 3600); }
 function photoHTML(p, cls){ return p.photo ? `<img class="${cls}" src="${esc(p.photo)}" alt="" loading="lazy">` : `<div class="${cls} v-ph">${esc((p.name||'•').trim()[0]||'•')}</div>`; }
@@ -585,7 +587,7 @@ function folderList(){
 function filterProducts(r){
   const q=(r.q||'').trim();
   let list=products.filter(p=>{
-    if(q) return matchAll(p.name+' '+(p.section||'')+' '+(p.brand||'')+' '+(p.code||'')+' '+(p.sku||''),q);
+    if(q) return matchAll(p.name+' '+(p.section||'')+' '+(p.brand||'')+' '+(p.code||'')+' '+(p.sku||'')+' '+(p.id||''),q);
     if(r.folder==='__all__') return true;
     if(r.folder) return ((p.section||'').trim()||'Autres')===r.folder;
     return false;
@@ -602,7 +604,7 @@ function productRow(p, opts){
     ? `<div class="v-ctl"><button class="v-qbtn" data-m="${esc(p.id)}" ${n===0?'disabled':''} aria-label="−">−</button><span class="v-qn">${n}</span><button class="v-qbtn" data-p="${esc(p.id)}" ${n>=s?'disabled':''} aria-label="+">+</button></div>`
     : `<span class="v-chev">›</span>`;
   const open = sell ? `data-info="${esc(p.id)}"` : `data-open="${esc(p.id)}"`;
-  const sub = (opts&&opts.showSec?esc(p.section||'Autres')+' · ':'') + (p.code?esc(p.code)+' · ':'') + `<b class="rose">${cop(p.price)}</b>`;
+  const sub = (opts&&opts.showSec?esc(p.section||'Autres')+' · ':'') + (skuOf(p)?'SKU '+esc(skuOf(p))+' · ':'') + `<b class="rose">${cop(p.price)}</b>`;
   return `<div class="v-row">
     <button class="v-row-main" ${open}>
       ${photoHTML(p,'thumb')}
@@ -896,7 +898,7 @@ function viewProd(){
     <div class="${stockClass(s)}" style="display:inline-flex;align-items:baseline;gap:10px;padding:10px 18px;border-radius:18px;margin-bottom:14px"><b style="font-size:34px;font-family:var(--serif)">${num(s)}</b><span style="font-size:14px;font-weight:700">${s<=0?t('out'):s<=2?t('low'):t('stockN')}</span></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left">
       <div class="card" style="margin:0;padding:12px"><small class="muted">${t('price')}</small><div><b>${cop(p.price)}</b></div>${p.promo&&p.oldPrice?`<s class="muted sm">${cop(p.oldPrice)}</s> <span class="pill">${t('promo')}</span>`:''}</div>
-      <div class="card" style="margin:0;padding:12px"><small class="muted">${t('code')}</small><div><b>${esc(p.code||p.sku||'—')}</b></div></div>
+      <div class="card" style="margin:0;padding:12px"><small class="muted">${t('code')}</small><div><b>${esc(skuOf(p)||'—')}</b></div></div>
       <div class="card" style="margin:0;padding:12px"><small class="muted">${t('section')}</small><div><b>${esc(p.section||'Autres')}</b></div></div>
       ${p.brand?`<div class="card" style="margin:0;padding:12px"><small class="muted">${t('brand')}</small><div><b>${esc(p.brand)}</b></div></div>`:''}
     </div>
@@ -1041,7 +1043,7 @@ function scanCode(){
 async function scanFlow(origin){
   const c=await scanCode();
   if(!c) return;
-  const p=products.find(x=>sameCode(x.code,c) || sameCode(x.sku,c));
+  const p=products.find(x=>sameCode(x.code,c) || sameCode(x.sku,c) || sameCode(x.id,c));
   if(!p){ toast(t('scanNone')+' ('+c+')'); return; }
   if(origin==='sell' && route.p==='sell' && wiz.step===1){ addToCart(p.id,1); toast(p.name+' · '+t('scanned')); render(false); }
   else { go({p:'prod',id:p.id},'push'); }

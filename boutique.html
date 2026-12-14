@@ -444,7 +444,7 @@ const $ = s => document.querySelector(s);
 const save = () => localStorage.setItem(CART_KEY, JSON.stringify(cart));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const haystack = p => norm([p.name, pname(p), p.section, p.brand, secLabel(p.section)].join(' '));
+const haystack = p => norm([p.name, pname(p), p.section, p.brand, p.code, secLabel(p.section)].join(' '));
 
 function applyLang(){
   document.documentElement.lang = lang;
@@ -479,7 +479,7 @@ async function load(){
     for(const u of FB_SDK) await loadScript(u);
     if(!firebase.apps.length) firebase.initializeApp(c);
     firebase.firestore().collection('publicProducts').where('visible','==',true).onSnapshot(snap=>{
-      setItems(snap.docs.map(d=>{const x=d.data();const promo=!!x.promo;return{id:d.id,name:x.name||'',section:x.section||'Autres',brand:x.brand||'',price:+x.price||0,oldPrice:promo?(+x.oldPrice||0):0,promo,featured:!!x.featured,stock:Math.max(0,+x.stock||0),photo:x.photo||''}}).filter(p=>p.name));
+      setItems(snap.docs.map(d=>{const x=d.data();const promo=!!x.promo;return{id:d.id,name:x.name||'',section:x.section||'Autres',brand:x.brand||'',price:+x.price||0,oldPrice:promo?(+x.oldPrice||0):0,promo,featured:!!x.featured,stock:Math.max(0,+x.stock||0),photo:x.photo||'',code:String(x.code||'').trim()}}).filter(p=>p.name));
     },showLoadError);
   }catch(e){showLoadError()}
 }
@@ -511,6 +511,7 @@ function card(p){
   return '<article class="card"><div class="photo">' + photo + '</div><div class="body">'
     + '<div class="name">' + esc(pname(p)) + '</div>'
     + '<div class="sub">' + esc(secLabel(p.section)) + (p.brand ? ' · ' + esc(p.brand) : '') + '</div>'
+    + (p.code ? '<div class="sub">SKU : ' + esc(p.code) + '</div>' : '')
     + (p.promo ? '<div class="oldp">' + fmt(p.oldPrice) + '</div>' : '') + '<div class="price">' + fmt(p.price) + '</div>' + badge + (p.promo ? '<span class="badge promo">' + t('promo') + '</span>' : '') + (p.featured ? '<span class="badge star">★ '+t('featured')+'</span>' : '') + action + '</div></article>';
 }
 function render(){

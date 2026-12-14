@@ -998,27 +998,63 @@ function comboSheet(id,preset){const k=calc();const p=S.products.find(x=>x.id===
 let comps=isNew?[]:(p.combo||[]).map(c=>({id:c.id,qty:Math.max(1,+c.qty||1)}));
 const compOf=c=>S.products.find(x=>x.id===c.id);
 const avail=()=>{if(!comps.length)return 0;return Math.max(0,Math.min(...comps.map(c=>Math.floor(k.stock(compOf(c)||{})/c.qty))))};
+const totalOf=()=>comps.reduce((a,c)=>{const x=compOf(c);return a+(x?(+x.price||0):0)*(+c.qty||1)},0);
 const sec=isNew?(pre.category||''):(p.category||'');
-const body=`<div class="kpis"><div class="kpi"><small>Combos disponibles</small><b id="cav">${avail()}</b></div></div>
+const body=`<div class="kpis"><div class="kpi"><small>Combos disponibles</small><b id="cav">${avail()}</b></div><div class="kpi"><small>Total des articles</small><b id="ctot">${fmt(totalOf())}</b></div></div>
 ${field('cn','Nom du combo *',isNew?'':p.name)}${field('cc','Section',sec,'list="secl"')}<datalist id="secl">${sectionNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
-${field('cp','Prix de vente (COP)',isNew?0:(p.price??0),'type="number" inputmode="numeric" min="0"')}
+${field('cp','Prix de vente (COP)',isNew?totalOf():(p.price??0),'type="number" inputmode="numeric" min="0"')}
+<div class="row" style="justify-content:space-between;margin-top:6px"><span id="cpnote" class="muted sm"></span><button type="button" class="btn" id="crecalc" style="min-height:40px;padding:0 12px">↻ Prix = total</button></div>
 <h3 style="margin-top:14px">Produits du combo</h3><div id="cbox"></div>
-<label for="cs" style="margin-top:12px">Ajouter depuis l’inventaire</label><input id="cs" type="search" placeholder="Rechercher un produit…" autocomplete="off"><div id="cres" style="margin-top:8px"></div>`;
+<h3 style="margin-top:14px">Ajouter par catégorie</h3>
+<p class="muted sm" style="margin:0 0 8px">Choisis une ou plusieurs catégories, puis une règle pour filtrer (ex. B&amp;B).</p>
+<div id="ccats" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+<label for="cs" style="margin-top:12px">Règle : le nom, la marque ou le code contient</label><input id="cs" type="search" placeholder="ex. B&amp;B" autocomplete="off">
+<div class="row" style="justify-content:space-between;margin-top:8px"><span id="cmatch" class="muted sm"></span><button type="button" class="btn" id="caddall" style="min-height:40px;padding:0 12px">＋ Tout ajouter</button></div>
+<div id="cres" style="margin-top:8px"></div>`;
 sheet(isNew?'Nouveau combo':p.name,body,CAN?'<button class="btn primary block" id="csv">Enregistrer le combo</button>'+(isNew?'':'<button class="btn danger block" id="cdel" style="margin-top:8px">Supprimer le combo</button>'):'',(el,close)=>{
-const drawBox=()=>{el.querySelector('#cbox').innerHTML=comps.map((c,i)=>{const x=compOf(c);return `<div class="card" style="padding:10px"><div class="row"><div style="font-weight:650">${esc(x?x.name:'(produit supprimé)')}</div><button class="fix" data-crm="${i}" style="font-size:22px;color:var(--red)" aria-label="Retirer">×</button></div><div class="row" style="margin-top:8px"><div class="stepper"><button data-cdec="${i}">−</button><input data-cq="${i}" type="number" inputmode="numeric" min="1" value="${c.qty}"><button data-cinc="${i}">+</button></div><div class="muted sm">Stock ${x?k.stock(x):0}</div></div></div>`}).join('')||'<div class="empty">Ajoute au moins un produit.</div>';el.querySelector('#cav').textContent=avail()};
-const drawRes=()=>{const t=val(el,'cs').toLowerCase().trim();const arr=S.products.filter(x=>!x.archived&&!(x.combo&&x.combo.length)&&!comps.some(c=>c.id===x.id)&&(!t||(x.name+' '+(x.category||'')+' '+(x.code||'')).toLowerCase().includes(t))).sort(byName).slice(0,8);
-el.querySelector('#cres').innerHTML=arr.map(x=>`<button class="item" data-cadd="${esc(x.id)}" style="min-height:52px;padding:8px 12px">${thumb(x)}<div class="grow"><div class="t">${esc(x.name)}</div><div class="muted sm">${esc(x.category||'Sans section')} · Stock ${k.stock(x)}</div></div><div class="n">+</div></button>`).join('')||'<div class="muted sm">Aucun produit.</div>'};
+const ruleWords=s=>vnorm(s).split(/\s+/).filter(Boolean);
+const eligible=()=>S.products.filter(x=>!x.archived&&!x.deleted&&!(x.combo&&x.combo.length)&&!comps.some(c=>c.id===x.id));
+const matchList=()=>{const cats=[...secSel];const words=ruleWords(val(el,'cs'));if(!cats.length&&!words.length)return [];
+  return eligible().filter(x=>(!cats.length||cats.includes((x.category||'').trim()))&&(!words.length||words.every(w=>vnorm([x.name,x.category,x.brand,x.code].join(' ')).includes(w)))).sort(byName)};
+const secSel=new Set(sec?[sec]:[]);
+let priceTouched=!isNew;
+const drawBox=()=>{el.querySelector('#cbox').innerHTML=comps.map((c,i)=>{const x=compOf(c);return `<div class="card" style="padding:10px"><div class="row"><div style="font-weight:650">${esc(x?x.name:'(produit supprimé)')}</div><button class="fix" data-crm="${i}" style="font-size:22px;color:var(--red)" aria-label="Retirer">×</button></div><div class="row" style="margin-top:8px"><div class="stepper"><button data-cdec="${i}">−</button><input data-cq="${i}" type="number" inputmode="numeric" min="1" value="${c.qty}"><button data-cinc="${i}">+</button></div><div class="muted sm">${x?fmt((+x.price||0)*c.qty):''} · Stock ${x?k.stock(x):0}</div></div></div>`}).join('')||'<div class="empty">Ajoute au moins un produit.</div>';el.querySelector('#cav').textContent=avail()};
+const drawCats=()=>{el.querySelector('#ccats').innerHTML=sectionNames().map(n=>`<button type="button" class="btn ${secSel.has(n)?'primary':''}" data-csec="${esc(n)}" style="min-height:40px;padding:0 12px">${esc(n)}</button>`).join('')+(secSel.size?'<button type="button" class="btn" data-csecclr="1" style="min-height:40px;padding:0 12px">Tout effacer</button>':'')};
+const drawRes=()=>{const list=matchList();const active=secSel.size>0||ruleWords(val(el,'cs')).length>0;
+  el.querySelector('#cmatch').textContent=active?list.length+' article(s)':'';
+  el.querySelector('#caddall').disabled=!list.length;
+  let html;
+  if(!active) html='<div class="muted sm">Choisis une catégorie ou tape une règle.</div>';
+  else{
+    const rows=list.slice(0,80).map(x=>`<button class="item" data-cadd="${esc(x.id)}" style="min-height:52px;padding:8px 12px">${thumb(x)}<div class="grow"><div class="t">${esc(x.name)}</div><div class="muted sm">${esc(x.category||'Sans section')} · ${fmt(x.price)} · Stock ${k.stock(x)}</div></div><div class="n">+</div></button>`).join('');
+    html=(rows||'<div class="muted sm">Aucun produit.</div>')+(list.length>80?`<div class="muted sm">${list.length-80} autre(s) : affine la règle.</div>`:'');
+  }
+  el.querySelector('#cres').innerHTML=html};
+const updPrice=()=>{const tot=totalOf();el.querySelector('#ctot').textContent=fmt(tot);
+  if(!priceTouched) el.querySelector('#cp').value=Math.round(tot);
+  el.querySelector('#cpnote').textContent=priceTouched?'Prix saisi à la main':'Prix calculé avec les articles du combo';
+  el.querySelector('#cav').textContent=avail()};
+const refresh=()=>{drawBox();drawRes();updPrice()};
 el.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
-if(d.cadd){comps.push({id:d.cadd,qty:1});drawBox();drawRes()}
-else if(d.crm!==undefined){comps.splice(+d.crm,1);drawBox();drawRes()}
-else if(d.cinc!==undefined){comps[+d.cinc].qty++;drawBox()}
-else if(d.cdec!==undefined){comps[+d.cdec].qty=Math.max(1,comps[+d.cdec].qty-1);drawBox()}});
-el.addEventListener('input',e=>{const t=e.target;if(t.dataset.cq!==undefined){comps[+t.dataset.cq].qty=Math.max(1,Math.floor(+t.value)||1);el.querySelector('#cav').textContent=avail()}if(t.id==='cs')drawRes()});
+  if(t.id==='crecalc'){priceTouched=false;updPrice();return}
+  if(t.id==='caddall'){const add=matchList();add.forEach(x=>{if(!comps.some(c=>c.id===x.id))comps.push({id:x.id,qty:1})});toast(add.length+' article(s) ajouté(s)');refresh();return}
+  if(d.csec!==undefined){secSel.has(d.csec)?secSel.delete(d.csec):secSel.add(d.csec);drawCats();drawRes();return}
+  if(d.csecclr!==undefined){secSel.clear();drawCats();drawRes();return}
+  if(d.cadd){comps.push({id:d.cadd,qty:1});refresh()}
+  else if(d.crm!==undefined){comps.splice(+d.crm,1);refresh()}
+  else if(d.cinc!==undefined){comps[+d.cinc].qty++;refresh()}
+  else if(d.cdec!==undefined){comps[+d.cdec].qty=Math.max(1,comps[+d.cdec].qty-1);refresh()}
+});
+el.addEventListener('input',e=>{const t=e.target;
+  if(t.dataset.cq!==undefined){comps[+t.dataset.cq].qty=Math.max(1,Math.floor(+t.value)||1);updPrice()}
+  if(t.id==='cp'){priceTouched=true;el.querySelector('#cpnote').textContent='Prix saisi à la main'}
+  if(t.id==='cs')drawRes();
+});
 const sv=el.querySelector('#csv');if(sv)sv.onclick=()=>{if(!guard())return;const name=val(el,'cn').trim();if(!name)return info('Le nom est obligatoire.');if(!comps.length)return info('Ajoute au moins un produit au combo.');
 const combo=comps.map(c=>({id:c.id,qty:c.qty}));const d={name,category:val(el,'cc').trim(),price:+val(el,'cp')||0,cost:unitCostOf({combo}),costCur:'COP',brand:'',code:'',min:0,combo};
 if(isNew){d.qty0=0;d.created=today();d.createdAt=Date.now();setDoc('products',nid('PRD'),d)}else updDoc('products',id,d);close();toast('Combo enregistré')};
 const cd=el.querySelector('#cdel');if(cd)cd.onclick=async()=>{if(!guard())return;if(!await ask('Supprimer le combo « '+p.name+' » ? Les produits du combo restent dans l’inventaire.','Supprimer'))return;updDoc('products',id,{deleted:true});close();toast('Combo supprimé')};
-drawBox();drawRes()})}
+drawBox();drawCats();drawRes();updPrice()})}
 function sectionSheet(name){const isNew=!name;const cur=name||'';const count=S.products.filter(p=>secOf(p)===cur).length;
 const sec=()=>S.sections.find(s=>s.name===cur&&!s.deleted);
 sheet(isNew?'Nouvelle section':'Section : '+cur,`<label for="sn">Nom de la section *</label><input id="sn" value="${esc(cur)}" placeholder="ex. Produit de beauté" autocomplete="off">${isNew?'':`<p class="muted sm">${count} produit(s) dans cette section.</p>`}`,
@@ -1053,7 +1089,7 @@ chosen.forEach(id=>updDoc('sales',id,{sellerId:vid||null,sellerName:v?v.name:''}
 draw()})}
 /* ---------- catalogue pour le site web ---------- */
 function exportCatalogue(){openShopSheet()}
-function exportCatalogueFile(){const k=calc();const cat={format:'catalogue-v1',exportedAt:new Date().toISOString(),currency:'COP',items:S.products.filter(p=>!p.archived).map(p=>({id:p.id,name:p.name,section:(p.category||'').trim()||'Autres',brand:p.brand||'',price:+p.price||0,stock:Math.max(0,k.stock(p)),photo:p.photo||''}))};
+function exportCatalogueFile(){const k=calc();const cat={format:'catalogue-v1',exportedAt:new Date().toISOString(),currency:'COP',items:S.products.filter(p=>!p.archived).map(p=>({id:p.id,name:p.name,section:(p.category||'').trim()||'Autres',brand:p.brand||'',code:p.code||'',price:+p.price||0,stock:Math.max(0,k.stock(p)),photo:p.photo||''}))};
 save(new Blob([JSON.stringify(cat)],{type:'application/json'}),'catalogue-'+today()+'.json',true)}
 /* ---------- commissions vendeurs ---------- */
 function commissionData(v,from,to){const rows=S.sales.filter(s=>!s.voided&&s.sellerId===v.id&&(!from||s.date>=from)&&(!to||s.date<=to)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
