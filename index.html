@@ -327,7 +327,7 @@ async function initPub(){
     for(const u of FB_SDK_IDX) await loadScriptPub(u);
     if(!firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
     PUB.db=firebase.firestore(); PUB.auth=firebase.auth(); PUB.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{}); PUB.ok=true;
-    PUB.auth.onAuthStateChanged(u=>{PUB.user=u; if(u) schedulePublish(800)});
+    PUB.auth.onAuthStateChanged(u=>{PUB.user=u; if(u){schedulePublish(800); schedulePrivate(900)}});
   }catch(e){PUB.err='Boutique hors ligne : '+((e&&e.message)||e)}
 }
 function publicDoc(p,k){
@@ -434,7 +434,15 @@ function openShopSheet(){
     +(PUB.err?'<div class="note">'+esc(PUB.err)+'</div>':'<p class="hint">Les ventes et les changements de stock, prix ou promos sont envoyés automatiquement à la boutique.</p>'),
     '<button class="btn primary block" id="ppub">Publier maintenant</button><div class="row" style="margin-top:8px"><button class="btn" id="pfile">Fichier de secours</button><button class="btn danger" id="plogout">Se déconnecter</button></div>',
     (el,close)=>{
-      el.querySelector('#ppub').onclick=async()=>{await publishNow();close();toast(PUB.err?'Publication échouée':'Boutique à jour');setTimeout(openShopSheet,250)};
+      el.querySelector('#ppub').onclick=async()=>{
+        // Republication complète : boutique (publicProducts) ET vendeurs (products), codes-barres inclus
+        PUB.last={}; PRIV.last={};
+        await publishNow();
+        await publishPrivate();
+        close();
+        const bad=PUB.err||PRIV.err;
+        toast(bad?'Publication échouée : '+bad:'Boutique et vendeurs à jour');
+        setTimeout(openShopSheet,250)};
       el.querySelector('#pfile').onclick=()=>{close();exportCatalogueFile()};
       el.querySelector('#plogout').onclick=()=>{PUB.auth.signOut();close();toast('Déconnectée')};
     });
