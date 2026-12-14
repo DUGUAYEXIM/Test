@@ -290,6 +290,27 @@ button[data-taxtoggle]{min-height:44px!important}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 
 button:focus-visible,a:focus-visible,[role=button]:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #f6dccb;outline-offset:2px;box-shadow:none}
+/* Bilan (tableau de bord) : cartes par section, même palette que l'app */
+.bl-grid{display:grid;gap:14px;grid-template-columns:1fr;margin-bottom:14px}
+@media (min-width:760px){.bl-grid{grid-template-columns:1fr 1fr}.bl-wide{grid-column:1/-1}}
+.bl-card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);overflow:hidden;min-width:0}
+.bl-card h4{margin:0;padding:12px 16px;font-family:var(--serif);font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--line);color:var(--rose)}
+.bl-g h4{color:var(--green);background:var(--greenbg)}
+.bl-a h4{color:var(--amber);background:var(--amberbg)}
+.bl-r h4{color:var(--red);background:var(--redbg)}
+.bl-b h4{color:var(--rose);background:rgba(217,166,138,.1)}
+.bl-body{padding:16px}
+.bl-big{font-size:26px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
+.bl-bar{display:flex;height:28px;border-radius:999px;overflow:hidden;background:var(--line);margin-top:6px}
+.bl-bar div{display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;min-width:0;white-space:nowrap;overflow:hidden;transition:width .3s ease}
+.bl-alert{margin-top:14px;border-radius:12px;padding:14px;text-align:center;border:1px solid var(--line2)}
+.bl-alert.bad{background:var(--redbg);border-color:rgba(232,133,138,.4)}
+.bl-alert.bad .bl-v{color:var(--red)}
+.bl-alert.ok{background:var(--greenbg);border-color:rgba(143,185,150,.4)}
+.bl-alert.ok .bl-v{color:var(--green)}
+.bl-v{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.bl-meter{position:relative;height:10px;border-radius:999px;background:var(--line);margin-top:14px;overflow:hidden}
+.bl-meter i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;transition:width .3s ease;background:var(--amber)}
 </style>
 </head>
 <body>
@@ -1665,12 +1686,105 @@ function pDash(){
      +dmRow('  · En route + entrepôt',fmt(inv.routeCost+inv.whCost),(inv.routeQty+inv.whQty)+' u.')
      +dmRow('Trésorerie réelle',fmt(cashIn-inv.invested),'Encaissé − capital investi. Négatif = l’argent reçu ne couvre pas encore les achats',pos(cashIn-inv.invested))
      +dmRow('À recevoir (clients)',fmt(S.sales.filter(s=>!s.voided).reduce((a,s)=>a+(+s.total||0),0)-cashIn),'Ventes à crédit pas encore payées'));
-  const body=hero+split+sellersCard+invCard
+  const body=bilanHTML(st,sh,inv,cashIn)+sellersCard
     +'<div class="card" style="margin-bottom:14px"><h3>Ventes et marge par mois ('+yr+')</h3>'+groupSVG(MOIS,[{n:'Ventes',c:'#c9957a',v:monthlySeries(yr).map(m=>m.total)},{n:'Marge',c:'#8fb996',v:monthlySeries(yr).map(m=>m.margin)}])+'</div>'
     +'<div class="card" style="margin-bottom:14px"><h3>Ventes par section</h3>'+hbars(secs)+'</div>'
     +'<div class="card" style="margin-bottom:14px"><h3>Top 5 produits</h3>'+hbars(top)+'</div>';
   return header+body+'<button class="btn primary block" data-act="report">📄 Rapport trimestriel (Excel)</button>';
 }
+/* ---------- Bilan : cartes par section + simulation interactive (données de l'app) ---------- */
+const SIMS={r:0,s:0}; let SIMB=null;
+function blPct(v){return (Math.round(v*10)/10).toFixed(1).replace('.',',')+' %'}
+function simCalc(){
+  const b=SIMB, r=SIMS.r/100, s=SIMS.s/100;
+  const enc=b.cashIn+b.rec*r;                       // encaissé après recouvrement
+  const tot=enc+b.stockSell*s;                      // + vente de stock simulée
+  const tres=tot-b.invested;
+  const cover=b.invested>0?Math.min(100,tot/b.invested*100):0;
+  const need=b.rec>0?Math.max(0,(b.invested-b.cashIn-b.stockSell*s)/b.rec*100):0;
+  return {tot,tres,cover,need};
+}
+function simUpdate(){
+  if(!SIMB) return;
+  const el=id=>document.getElementById(id);
+  if(!el('simNet')) return;
+  const c=simCalc();
+  el('simRecOut').textContent=SIMS.r+' %';
+  el('simStkOut').textContent=SIMS.s+' %';
+  el('simEnc').textContent=fmt(c.tot);
+  el('simCover').textContent=Math.round(c.cover)+' %';
+  el('simMeter').style.width=c.cover+'%';
+  el('simMeter').style.background=c.tres>=0?'var(--green)':'var(--amber)';
+  el('simSeuil').textContent=c.need<=0?'Seuil d’équilibre atteint':'Seuil d’équilibre : '+Math.round(c.need)+' % des créances à recouvrer';
+  el('simNet').textContent=fmt(c.tres);
+  el('simNetBox').className='bl-alert '+(c.tres<0?'bad':'ok');
+  el('simNetLbl').textContent=c.tres<0?'Trésorerie simulée (capital pas encore couvert)':'Trésorerie simulée (capital couvert)';
+}
+function bilanHTML(st,sh,inv,cashIn){
+  const all=S.sales.filter(s=>!s.voided).reduce((a,s)=>a+(+s.total||0),0);
+  const rec=Math.max(0,all-cashIn);
+  const sp=commCfg().storePct, tr=100-sp;
+  const brutPct=st.total?st.margin/st.total*100:0;
+  const encPct=all?cashIn/all*100:0;
+  const tres=cashIn-inv.invested;
+  SIMB={cashIn,rec,invested:inv.invested,stockSell:inv.stockSell};
+  const c=simCalc();
+  return `<div class="bl-grid">
+  <section class="bl-card bl-g"><h4>1. Ventes &amp; bénéfice brut</h4><div class="bl-body">
+    <div class="bl-big">${fmt(st.total)}</div>
+    <div class="muted sm" style="text-align:center">Ventes de la période · ${st.count} vente(s)</div>
+    <div class="kpis" style="margin:14px 0 0"><div class="kpi"><small>Coût des ventes</small><b>${fmt(st.total-st.margin)}</b></div><div class="kpi"><small>Bénéfice brut</small><b style="color:var(--green)">${fmt(st.margin)}</b><div class="muted sm">marge ${blPct(brutPct)}</div></div></div>
+  </div></section>
+  <section class="bl-card bl-a"><h4>2. Encaissement vs créances</h4><div class="bl-body">
+    <div class="bl-bar"><div style="width:${encPct}%;background:linear-gradient(90deg,#6f9a78,var(--green));color:#0a0908">${encPct>12?blPct(encPct):''}</div><div style="width:${100-encPct}%;background:linear-gradient(90deg,#b8a06a,var(--amber));color:#1f1400">${100-encPct>12?blPct(100-encPct):''}</div></div>
+    <div class="kpis" style="margin:12px 0 0"><div class="kpi"><small>Encaissé · ${blPct(encPct)}</small><b style="color:var(--green)">${fmt(cashIn)}</b></div><div class="kpi"><small>À recevoir · ${blPct(100-encPct)}</small><b style="color:var(--amber)">${fmt(rec)}</b></div></div>
+    <div class="muted sm" style="text-align:center;margin-top:10px">Depuis le début · total des ventes ${fmt(all)}</div>
+  </div></section>
+  <section class="bl-card bl-r"><h4>3. Capital investi &amp; trésorerie réelle</h4><div class="bl-body">
+    <div class="bl-big">${fmt(inv.invested)}</div>
+    <div class="muted sm" style="text-align:center">Stock ${fmt(inv.stockCost)} + en route ${fmt(inv.routeCost)} + entrepôt ${fmt(inv.whCost)} + vendu ${fmt(inv.cogs)}</div>
+    <div class="kpis" style="margin:12px 0 0"><div class="kpi"><small>Total encaissé</small><b>${fmt(cashIn)}</b></div></div>
+    <div class="bl-alert ${tres<0?'bad':'ok'}"><div class="bl-v">${fmt(tres)}</div><div class="muted sm">Trésorerie réelle (encaissé − capital)</div></div>
+  </div></section>
+  <section class="bl-card bl-b"><h4>4. Répartition du reste à partager</h4><div class="bl-body">
+    <div class="bl-big">${fmt(sh.rest)}</div>
+    <div class="muted sm" style="text-align:center">Plancher à 0 sur les pertes · bénéfice ${fmt(sh.profit)}</div>
+    <div style="margin-top:12px">
+      ${dmRow('Vendeuses',fmt(sh.seller),'% du prix, selon le taux de chaque vendeuse')}
+      ${dmRow('Part magasin · '+sp+' %',fmt(sh.store),'Sur le reste',sh.store>=0?'#8fb996':'#e8858a')}
+      ${dmRow('Part trésor · '+tr+' %',fmt(sh.treasury),'Sur le reste',sh.treasury>=0?'#8fb996':'#e8858a')}
+    </div>
+  </div></section>
+  <section class="bl-card bl-g bl-wide"><h4>5. Simulation : potentiel &amp; reprise du capital</h4><div class="bl-body">
+    <div class="chips" style="justify-content:center;flex-wrap:wrap;overflow-x:visible;margin-bottom:14px">
+      <button class="btn" data-sim="0,0">Situation actuelle</button>
+      <button class="btn" data-sim="100,0">Créances 100 %</button>
+      <button class="btn" data-sim="100,100">Tout recouvré et vendu</button>
+    </div>
+    <label for="simRec" class="muted sm">Créances recouvrées en plus · <output id="simRecOut">${SIMS.r} %</output></label>
+    <input id="simRec" type="range" min="0" max="100" step="1" value="${SIMS.r}">
+    <label for="simStk" class="muted sm" style="display:block;margin-top:10px">Stock vendu (valeur de vente ${fmt(inv.stockSell)}) · <output id="simStkOut">${SIMS.s} %</output></label>
+    <input id="simStk" type="range" min="0" max="100" step="1" value="${SIMS.s}">
+    <div class="kpis" style="margin:14px 0 0"><div class="kpi"><small>Encaissé simulé</small><b id="simEnc">${fmt(c.tot)}</b></div><div class="kpi"><small>Couverture du capital</small><b id="simCover">${Math.round(c.cover)} %</b></div></div>
+    <div class="bl-meter"><i id="simMeter" style="width:${c.cover}%;background:${c.tres>=0?'var(--green)':'var(--amber)'}"></i></div>
+    <div class="muted sm" id="simSeuil" style="margin-top:6px;text-align:center">${c.need<=0?'Seuil d’équilibre atteint':'Seuil d’équilibre : '+Math.round(c.need)+' % des créances à recouvrer'}</div>
+    <div class="bl-alert ${c.tres<0?'bad':'ok'}" id="simNetBox"><div class="bl-v" id="simNet">${fmt(c.tres)}</div><div class="muted sm" id="simNetLbl">${c.tres<0?'Trésorerie simulée (capital pas encore couvert)':'Trésorerie simulée (capital couvert)'}</div></div>
+    <p class="muted sm" style="text-align:center;margin:12px 0 0">Hypothèse : le stock vendu est compté à sa valeur de vente ; les créances recouvrées s’ajoutent à l’encaissé.</p>
+  </div></section>
+</div>`;
+}
+document.addEventListener('input',e=>{
+  if(e.target.id==='simRec'){SIMS.r=+e.target.value;simUpdate()}
+  else if(e.target.id==='simStk'){SIMS.s=+e.target.value;simUpdate()}
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-sim]'); if(!b) return;
+  const p=b.dataset.sim.split(',').map(Number);
+  SIMS.r=p[0]; SIMS.s=p[1];
+  const a=document.getElementById('simRec'), k=document.getElementById('simStk');
+  if(a) a.value=SIMS.r; if(k) k.value=SIMS.s;
+  simUpdate();
+});
 function periodSales(r){return S.sales.filter(s=>!s.voided&&inRange(s.date,r))}
 
 /* ---------- Magasins et vendeurs : ajout, modification, suppression ---------- */
