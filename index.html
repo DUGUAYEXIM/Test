@@ -333,7 +333,7 @@ async function initPub(){
 function publicDoc(p,k){
   const photo=(p.photo&&p.photo.length<700000)?p.photo:'';
   const price=+p.price||0, promo=+p.promo||0, promoOn=promo>0&&promo<price;
-  return {name:p.name||'',section:(p.category||'').trim()||'Autres',brand:p.brand||'',
+  return {name:p.name||'',section:(p.category||'').trim()||'Autres',brand:p.brand||'',code:p.code||'',
     price:promoOn?promo:price, oldPrice:promoOn?price:0, promo:promoOn, featured:!!p.featured,
     stock:Math.max(0,k.stock(p)), photo, visible:true};
 }
