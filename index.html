@@ -377,7 +377,7 @@ initPub();
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const COLS=['products','customers','sellers','sales','payments','moves','sections','settings','lots','orders'];
+const COLS=['products','customers','sellers','sales','payments','moves','sections','settings','lots','orders','stores'];
 const S={};COLS.forEach(c=>S[c]=[]);
 let DB=null,USER=null,CAN=true,SYNC={},pending=0,page='home',filt='all',q={stock:'',clients:'',sellers:''};
 let stockSec=null;const NOSEC='Sans section';const secOf=p=>(p.category||'').trim()||NOSEC;
@@ -545,12 +545,12 @@ const val=(root,id)=>root.querySelector('#'+id).value;
 function chip(){const c=$('#chip');if(!DB){c.textContent='Indisponible';c.className='chip bad';return}
 if(pending>0){c.textContent='Enregistrement…';c.className='chip warn'}else if(!COLS.every(k=>SYNC[k])){c.textContent='Chargement…';c.className='chip warn'}else if(!CAN){c.textContent='Lecture seule';c.className='chip warn'}else{c.textContent='Sur l’appareil ✓';c.className='chip'}}
 /* ---------- pages ---------- */
-const TITLES={vinv:'Inventaire par vendeur',orders:'Commandes & entrepôt',lots:'Commandes & lots',home:'Accueil',dash:'Tableau de bord',stock:'Stock',credits:'Crédits',more:'Plus',clients:'Clients',sellers:'Vendeurs',backup:'Sauvegarde',history:'Historique des ventes'};
+const TITLES={vinv:'Inventaire par magasin',orders:'Commandes & entrepôt',lots:'Commandes & lots',home:'Accueil',dash:'Tableau de bord',stock:'Stock',credits:'Crédits',more:'Plus',clients:'Clients',sellers:'Vendeurs',backup:'Sauvegarde',history:'Historique des ventes'};
 function go(p){if(p==='stock')stockSec=null;page=p;render()}
 function render(){const k=calc();$('#title').textContent=(page==='stock'&&stockSec!=null)?stockSec:TITLES[page];$('#back').style.display=(['clients','sellers','backup','history','dash','lots','orders','vinv'].includes(page)||(page==='stock'&&stockSec!=null))?'block':'none';
 document.querySelectorAll('#tabs [data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===(['clients','sellers','backup','history','dash','lots','orders','vinv'].includes(page)?'more':page)));
 const v=$('#view');const focus=document.activeElement&&document.activeElement.id,pos=document.activeElement&&document.activeElement.selectionStart;
-v.innerHTML=({home:k=>heroHTML()+pHome(k),dash:()=>pDash(),stock:pStock,credits:pCredits,more:pMore,clients:pClients,sellers:pSellers,backup:pBackup,history:pHistory,lots:()=>pLots(),orders:()=>pOrders(),vinv:()=>pVInv()})[page](k);
+v.innerHTML=({home:k=>heroHTML()+pHome(k),dash:()=>pDash(),stock:pStock,credits:pCredits,more:pMore,clients:pClients,sellers:()=>pSellers(),backup:pBackup,history:pHistory,lots:()=>pLots(),orders:()=>pOrders(),vinv:()=>pVInv()})[page](k);
 if(focus){const el=document.getElementById(focus);if(el&&v.contains(el)){el.focus();try{el.setSelectionRange(pos,pos)}catch(e){}}}chip()}
 let hseller='',lastSeller='';
 const dlong=d=>{try{return new Date(d+'T12:00:00').toLocaleDateString(LANG==='es'?'es-CO':'fr-CA',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}catch(e){return d}};
@@ -631,10 +631,9 @@ function pCredits(k){
 }
 function pMore(){return `<button class="item" data-tab="history"><span style="font-size:24px">🧾</span><div class="grow"><div class="t">Historique des ventes</div><div class="muted sm">Voir et annuler une vente</div></div>›</button><button class="item" data-tab="clients"><span style="font-size:24px">👥</span><div class="grow"><div class="t">Clients</div><div class="muted sm">${S.customers.length} client(s)</div></div>›</button>
 <button class="item" data-tab="sellers"><span style="font-size:24px">🧑‍💼</span><div class="grow"><div class="t">Vendeurs</div><div class="muted sm">${S.sellers.length} vendeur(s)</div></div>›</button>
-<button class="item" data-tab="dash"><span style="font-size:24px">📊</span><div class="grow"><div class="t">Tableau de bord</div><div class="muted sm">Résultats, graphiques, rapport trimestriel</div></div>›</button><button class="item" data-tab="vinv"><span style="font-size:24px">🧑‍💼</span><div class="grow"><div class="t">Inventaire par vendeur</div><div class="muted sm">Qui a quel article, et où</div></div>›</button><button class="item" data-tab="orders"><span style="font-size:24px">🛒</span><div class="grow"><div class="t">Achats : commandes, entrepôt, boîtes</div><div class="muted sm">${S.orders.filter(o=>!o.deleted).length} commande(s)</div></div>›</button><button class="item" data-act="catalogue"><span style="font-size:24px">🛍️</span><div class="grow"><div class="t">Boutique en ligne</div><div class="muted sm">Publier les produits, prix et stock sur la boutique</div></div>›</button><button class="item" data-act="archive"><span style="font-size:24px">📦</span><div class="grow"><div class="t">Produits archivés</div><div class="muted sm">${S.products.filter(p=>p.archived).length} produit(s) à racheter plus tard</div></div>›</button><button class="item" data-act="rates"><span style="font-size:24px">💱</span><div class="grow"><div class="t">Taux de change</div><div class="muted sm">1 CAD = ${rate('CAD')} COP · 1 USD = ${rate('USD')} COP</div></div>›</button><button class="item" data-tab="backup"><span style="font-size:24px">☁️</span><div class="grow"><div class="t">Sauvegarde</div><div class="muted sm">Exporter, importer, restaurer</div></div>›</button>`}
+<button class="item" data-tab="dash"><span style="font-size:24px">📊</span><div class="grow"><div class="t">Tableau de bord</div><div class="muted sm">Résultats, graphiques, rapport trimestriel</div></div>›</button><button class="item" data-tab="vinv"><span style="font-size:24px">🧑‍💼</span><div class="grow"><div class="t">Inventaire par magasin</div><div class="muted sm">Qui a quel article, et où</div></div>›</button><button class="item" data-tab="orders"><span style="font-size:24px">🛒</span><div class="grow"><div class="t">Achats : commandes, entrepôt, boîtes</div><div class="muted sm">${S.orders.filter(o=>!o.deleted).length} commande(s)</div></div>›</button><button class="item" data-act="catalogue"><span style="font-size:24px">🛍️</span><div class="grow"><div class="t">Boutique en ligne</div><div class="muted sm">Publier les produits, prix et stock sur la boutique</div></div>›</button><button class="item" data-act="archive"><span style="font-size:24px">📦</span><div class="grow"><div class="t">Produits archivés</div><div class="muted sm">${S.products.filter(p=>p.archived).length} produit(s) à racheter plus tard</div></div>›</button><button class="item" data-act="rates"><span style="font-size:24px">💱</span><div class="grow"><div class="t">Taux de change</div><div class="muted sm">1 CAD = ${rate('CAD')} COP · 1 USD = ${rate('USD')} COP</div></div>›</button><button class="item" data-tab="backup"><span style="font-size:24px">☁️</span><div class="grow"><div class="t">Sauvegarde</div><div class="muted sm">Exporter, importer, restaurer</div></div>›</button>`}
 function pClients(k){const t=q.clients.toLowerCase();const arr=S.customers.filter(c=>(c.name+' '+(c.phone||'')).toLowerCase().includes(t)).sort(byName);
 return `<div class="search"><input id="qc" type="search" placeholder="Rechercher un client…" value="${esc(q.clients)}"></div>${CAN?'<button class="btn block fab" data-act="newcust">＋ Ajouter un client</button>':''}`+arr.map(c=>{const ss=S.sales.filter(s=>s.customerId===c.id&&!s.voided),b=ss.reduce((a,s)=>a+k.bal(s),0);return `<button class="item" data-act="cust" data-id="${esc(c.id)}"><div class="grow"><div class="t">${esc(c.name)}</div><div class="muted sm">${esc(c.phone||'Pas de téléphone')} · ${ss.length} achat(s)</div></div><div class="n">${b>0?fmt(b)+'<br><span class="pill warn">Solde</span>':'<span class="pill">À jour</span>'}</div></button>`}).join('')||'<div class="empty">Aucun client.</div>'}
-function pSellers(){return sellersOverview()+(CAN?'<button class="btn block fab" data-act="newsell">＋ Ajouter un vendeur</button>':'')+S.sellers.slice().sort(byName).map(v=>`<button class="item" data-act="sell1" data-id="${esc(v.id)}"><div class="grow"><div class="t">${esc(v.name)}</div><div class="muted sm">${esc(v.phone||'—')}${v.city?' · '+esc(v.city):''}</div></div><div class="n">${+v.rate||0}%</div></button>`).join('')||'<div class="empty">Aucun vendeur.</div>'}
 function pBackup(){return seedBtn()+(CAN?`<div class="card"><h3>Importer ton fichier Excel</h3><p class="muted sm" style="margin-top:0">Choisis ton classeur de revente (.xlsx). Seul ce qui est <b>nouveau</b> est ajouté (produits, clients, vendeurs, ventes). Rien de ce qui existe déjà n’est modifié ni supprimé. Tout se fait sur ton appareil, sans internet.</p><input type="file" id="xlsFile" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><button class="btn primary block" style="margin-top:8px" data-act="imp-xls">Importer l’Excel</button></div>`:'')+`<div class="card"><h3>Tes données</h3><p class="muted" style="margin-top:0">Tout est gardé <b>sur cet appareil</b>, dans ce navigateur. Aucune connexion nécessaire. Fais une sauvegarde (.json) de temps en temps et garde-la ailleurs : si tu vides les données du navigateur ou changes de téléphone, c’est ce fichier qui te permet de tout restaurer.</p></div>
 <div class="card"><h3>Sauvegarde de sécurité</h3><p class="muted sm" style="margin-top:0">Télécharge un fichier avec tout le contenu. À faire de temps en temps et avant tout gros changement.</p><button class="btn primary block" data-act="exp-json">Télécharger la sauvegarde complète</button>${navigator.share?'<button class="btn block" style="margin-top:8px" data-act="share-json">Partager la sauvegarde</button>':''}
 <label>Restaurer une sauvegarde</label><input type="file" id="impFile" accept=".json,application/json">${CAN?'<button class="btn block" style="margin-top:8px" data-act="imp">Restaurer</button>':''}<p class="muted sm">La restauration ajoute ou remet à jour les éléments du fichier. Elle ne supprime rien.</p></div>
@@ -653,7 +652,7 @@ const body=`<div class="pf">${css}
 <div style="display:flex;gap:12px;align-items:center;margin-bottom:4px"><div id="phbox" style="flex:0 0 auto;text-align:center"></div>
 <div style="flex:1;min-width:0"><div style="font-size:12px;color:#a9bdd3">${isNew?'Nouveau produit':esc(p.category||'Sans section')}</div>${isNew?'':`<div style="font-weight:700;font-size:17px;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div><span class="pill ${tone}" style="margin-top:4px;display:inline-block">En stock : ${st}</span>`}</div></div>
 <div class="card"><h4>Informations</h4>${field('fn','Nom *',p.name)}
-<div class="g2"><div>${field('fc','Section',p.category,'list="secl"')}</div><div>${field('fb','Marque / variante',p.brand)}</div></div><label for="fown">Vendeur (propriétaire du stock)</label><select id="fown">${ownerOpts(p.ownerId)}</select>${field('floc','Ville / magasin où est l’article',p.location||'')}<datalist id="secl">${sectionNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+<div class="g2"><div>${field('fc','Section',p.category,'list="secl"')}</div><div>${field('fb','Marque / variante',p.brand)}</div></div><label for="fown">Magasin (propriétaire du stock)</label><select id="fown">${ownerOpts(p.ownerId)}</select>${field('floc','Ville / magasin où est l’article',p.location||'')}<datalist id="secl">${sectionNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
 <label for="fk">Code-barres / référence</label><div class="row" style="gap:8px"><input id="fk" value="${esc(p.code??'')}" autocomplete="off"><button type="button" class="btn" id="scanbtn" style="padding:0 14px;font-size:20px" aria-label="Scanner">📷</button></div></div>
 <div class="card"><h4>Prix et coût</h4><div class="g2"><div>${field('fp','Prix de vente (COP)',p.price??0,'type="number" inputmode="numeric" min="0"')}</div><div>${field('fo','Coût d’achat',p.cost??0,'type="number" inputmode="decimal" min="0" step="0.01"')}</div></div>
 <label>Devise du coût</label><div class="seg" id="fcuBox">${['COP','CAD','USD'].map(c=>`<button type="button" data-cur="${c}" class="${cur===c?'on':''}">${c}</button>`).join('')}</div><input type="hidden" id="fcu" value="${cur}">
@@ -1146,8 +1145,6 @@ document.addEventListener('click',e=>{
 });
 
 /* ---------- Inventaire par vendeur et lieu ---------- */
-function ownerOpts(sel){return '<option value="">Entrepôt (QG)</option>'+S.sellers.filter(x=>!x.deleted).map(x=>'<option value="'+esc(x.id)+'"'+(sel===x.id?' selected':'')+'>'+esc(x.name||'Vendeur')+'</option>').join('')}
-function ownerName(id){if(!id)return 'Entrepôt (QG)';const v=S.sellers.find(x=>x.id===id);return v?(v.name||'Vendeur'):'Vendeur supprimé'}
 let selSet=new Set();
 const vnorm=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 let vinvOwner=null, vinvLoc=null, vinvSec=null, vinvQ='';
@@ -1167,7 +1164,7 @@ function pVInv(){
   const chip=(on,attrs,label,count)=>'<button type="button" '+attrs+' class="chips" style="display:inline-flex;align-items:center;gap:6px;margin:0 6px 6px 0;padding:8px 12px;border-radius:99px;border:1px solid '+(on?'#c9957a':'#4a3a2e')+';background:'+(on?'#c9957a':'transparent')+';color:'+(on?'#17130a':'#f7f9fc')+';font-size:13px;font-weight:600">'+esc(label)+(count!=null?' <span style="opacity:.75">'+count+'</span>':'')+'</button>';
   // ---- Accueil : dossiers ----
   if(vinvOwner===null){
-    const folders=['',...S.sellers.filter(x=>!x.deleted).map(x=>x.id)];
+    const folders=['',...activeStores().map(x=>x.id)];
     const card=(oid)=>{const list=all.filter(x=>(x.p.ownerId||'')===oid);const u=list.reduce((a,x)=>a+x.st,0);const v=list.reduce((a,x)=>a+x.st*unitCostOf(x.p),0);
       const icon=oid?'🧑‍💼':'🏭';
       return '<button type="button" data-vfolder="'+esc(oid)+'" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;padding:16px;margin:0 0 12px;border-radius:18px;border:1px solid rgba(214,160,130,.25);background:linear-gradient(180deg,#1f1611,#130e0b);color:inherit">'
@@ -1295,23 +1292,38 @@ function transferSheet(p){
 /* ---------- Répartition des ventes : vendeuse → magasin (Kris) → trésor ---------- */
 const commCfg=()=>{const c=S.settings.find(x=>x.id==='commission');return {storePct:c&&c.storePct!=null?+c.storePct:40}};
 // 1) Bénéfice = prix − coût ; 2) vendeuse = % du prix ; 3) reste = bénéfice − vendeuse (jamais négatif) ; 4) magasin = % du reste ; 5) trésor = le reste
-function splitSale(total,cost,sellerPct){
+const activeStores=()=>S.stores.filter(x=>!x.deleted);
+const storeOf=id=>S.stores.find(x=>x.id===id&&!x.deleted);
+const storePctOf=st=>st&&st.pct!=null&&st.pct!==''?+st.pct:commCfg().storePct;
+const sellerById=id=>S.sellers.find(x=>x.id===id);
+function splitSale(total,cost,sellerPct,storePct){
   const price=+total||0, c=+cost||0;
   const profit=price-c;
   const seller=price*(+sellerPct||0)/100;
   const rest=Math.max(0,profit-seller);
-  const sp=commCfg().storePct;
+  const sp=(storePct==null)?commCfg().storePct:+storePct;
   const store=rest*sp/100;
   return {price,cost:c,profit,seller:r2(seller),rest:r2(rest),store:r2(store),treasury:r2(rest-store)};
 }
+function storeOfSale(s){
+  const v=s.sellerId?sellerById(s.sellerId):null;
+  if(v&&v.storeId&&storeOf(v.storeId)) return v.storeId;
+  const p=S.products.find(x=>x.id===s.productId);
+  if(p&&p.ownerId&&storeOf(p.ownerId)) return p.ownerId;
+  return activeStores()[0]?activeStores()[0].id:'';
+}
 function repartition(from,to){
-  const tot={price:0,profit:0,seller:0,rest:0,store:0,treasury:0,n:0};
+  const tot={price:0,profit:0,seller:0,rest:0,store:0,treasury:0,n:0,stores:{}};
   S.sales.filter(s=>!s.voided&&s.date>=from&&s.date<=to).forEach(s=>{
-    const v=s.sellerId?S.sellers.find(x=>x.id===s.sellerId):null;
-    // vente par le magasin (sans vendeur) : pas de part vendeuse, le bénéfice entier est partagé 40 / 60
-    const r=splitSale(s.total,s.costCOP,v?(+v.rate||0):0);
+    const v=s.sellerId?sellerById(s.sellerId):null;
+    const sid=storeOfSale(s), st=storeOf(sid);
+    const r=splitSale(s.total,saleCost(s),v?(+v.rate||0):0,storePctOf(st));
     ['price','profit','seller','rest','store','treasury'].forEach(k=>tot[k]+=r[k]);
     tot.n++;
+    const key=sid||'_';
+    const g=tot.stores[key]||(tot.stores[key]={id:sid,name:st?st.name:'Sans magasin',pct:storePctOf(st),price:0,profit:0,seller:0,rest:0,store:0,treasury:0,n:0,noSeller:0});
+    ['price','profit','seller','rest','store','treasury'].forEach(k=>g[k]+=r[k]);
+    g.n++; if(!v)g.noSeller+=r.price;
   });
   return tot;
 }
@@ -1369,20 +1381,26 @@ function dmCard(title,sub,body){
 /* ---------- Tableau de bord (refait) : un seul sélecteur de période, du plus important au détail ---------- */
 function investBreakdown(){
   const k=calc();
-  let invested=ordersBaseCOP()+S.lots.filter(l=>!l.deleted).reduce((a,l)=>a+lotCOP(l.ship,l.shipCur)+lotCalc(l).filter(r=>!r.orderId).reduce((b,r)=>b+(+r.qty||0)*r.paidCOP,0),0);
-  const isManual=p=>!p.deleted&&!p.lot&&!p.transferFrom&&!(p.combo&&p.combo.length);
-  invested+=S.products.filter(isManual).reduce((a,p)=>a+(+p.qty0||0)*costInCOP(p),0);
-  invested+=S.moves.filter(x=>(+x.delta||0)>0&&/^Reçu/.test(String(x.reason||''))&&!/^Reçu de /.test(String(x.reason||''))).reduce((a,x)=>{const p=S.products.find(y=>y.id===x.productId);return a+(p&&isManual(p)?(+x.delta)*costInCOP(p):0)},0);
+  // 1) Coût des ventes : toutes les ventes, même celles sans détail par article (le coût est enregistré sur chaque vente)
+  const sales=S.sales.filter(s=>!s.voided);
+  const cogs=sales.reduce((a,s)=>a+saleCost(s),0);
+  const undetailed=sales.filter(s=>!S.products.some(p=>p.id===s.productId));
+  const undetailedAmt=undetailed.reduce((a,s)=>a+(+s.total||0),0);
+  const undetailedCost=undetailed.reduce((a,s)=>a+saleCost(s),0);
+  // 2) Stock en inventaire (au coût)
   let stockQty=0,stockCost=0,stockSell=0,low=0;
   S.products.forEach(p=>{if(p.archived||p.deleted)return;const st=k.stock(p);if(st<=0)return;stockQty+=st;stockCost+=st*unitCostOf(p);stockSell+=st*(+p.price||0);if((+p.min||0)>0&&st<=(+p.min))low++});
-  let routeQty=0,routeCost=0,routeSell=0;
-  S.lots.filter(l=>!l.deleted&&l.status!=='envoye').forEach(l=>lotCalc(l).forEach(r=>{routeQty+=+r.qty||0;routeCost+=(+r.qty||0)*r.landed;routeSell+=(+r.qty||0)*(+r.sell||0)}));
+  // 3) En route et à l'entrepôt
+  let routeQty=0,routeCost=0;
+  S.lots.filter(l=>!l.deleted&&l.status!=='envoye').forEach(l=>lotCalc(l).forEach(r=>{routeQty+=+r.qty||0;routeCost+=(+r.qty||0)*r.landed}));
   const wh=warehouseCOP();
+  // Capital investi = tout ce qui a été acheté = vendu + en stock + en route + entrepôt
+  const invested=cogs+stockCost+routeCost+wh.cost;
   const all=repartition('0000-00-00','9999-12-31');
-  const cogs=stockCost+routeCost;
-  const profitPot=(stockSell+routeSell)-cogs;
-  return {invested,stockQty,stockCost,stockSell,low,routeQty,routeCost,whQty:wh.qty,whCost:wh.cost,
-    profitPot,roiPot:cogs?Math.round(profitPot/cogs*100):0,
+  const profitPot=stockSell-stockCost;
+  return {invested,cogs,undetailed:undetailed.length,undetailedAmt,undetailedCost,
+    stockQty,stockCost,stockSell,low,routeQty,routeCost,whQty:wh.qty,whCost:wh.cost,
+    profitPot,roiPot:stockCost?Math.round(profitPot/stockCost*100):0,
     roiReal:invested>0?Math.round((all.store+all.treasury)/invested*100):0};
 }
 function pDash(){
@@ -1390,6 +1408,7 @@ function pDash(){
   const st=periodStats(r);
   const sh=repartition(r.from,r.to);
   const inv=investBreakdown();
+  const cashIn=S.payments.filter(p=>!p.voided).reduce((a,p)=>a+(+p.amount||0),0);
   const sp=commCfg().storePct, tr=100-sp;
   const pos=v=>v>=0?'#8fb996':'#e8858a';
   const cy=new Date().getFullYear(); const years=Array.from({length:cy+5-2020+1},(_,i)=>2020+i);
@@ -1398,8 +1417,18 @@ function pDash(){
   const per=S.sellers.filter(v=>!v.deleted).map(v=>({v,d:commissionData(v,r.from,r.to)})).sort((a,b)=>b.d.commission-a.d.commission);
   const storeSales=S.sales.filter(s=>!s.voided&&inRange(s.date,r)&&!s.sellerId);
   const storeTotal=storeSales.reduce((a,s)=>a+(+s.total||0),0), storeCost=storeSales.reduce((a,s)=>a+saleCost(s),0);
-  const sellerRows=per.map(({v,d})=>dmRow(esc(v.name)+' <span class="muted sm">· '+d.rows.length+' vente(s)</span>',fmt(d.commission),'Ventes '+fmt(d.total)+' · part '+(+v.rate||0)+' % du prix',pos(d.commission))).join('')
-    +dmRow('Vente par le magasin',fmt(storeTotal-storeCost > 0 ? (storeTotal-storeCost)*sp/100 : 0)+' <span class="muted sm">(magasin)</span>', storeSales.length+' vente(s) · bénéfice '+fmt(storeTotal-storeCost)+' · partagé 40 / 60',pos(storeTotal-storeCost));
+  const storeList=Object.values(sh.stores).sort((x,y)=>y.profit-x.profit);
+  const storeCards=storeList.length?storeList.map(g=>{
+    const sellers=S.sellers.filter(v=>!v.deleted&&v.storeId===g.id).map(v=>({v,d:commissionData(v,r.from,r.to)}));
+    const sellerLines=sellers.length?sellers.map(({v,d})=>dmRow(esc(v.name)+' <span class="muted sm">· '+d.rows.length+' vente(s)</span>',fmt(d.commission),'Ventes '+fmt(d.total)+' · part '+(+v.rate||0)+' % du prix',pos(d.commission))).join(''):'<div class="muted sm" style="padding:6px 0">Aucun vendeur dans ce magasin.</div>';
+    return '<div class="card" style="margin-bottom:12px"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:16px">'+esc(g.name)+'</b><span class="muted sm">part magasin '+g.pct+' %</span></div>'
+      +'<div class="kpis" style="margin:10px 0 6px"><div class="kpi"><small>Ventes</small><b style="font-size:16px">'+fmt(g.price)+'</b></div><div class="kpi"><small>Bénéfice</small><b style="font-size:16px;color:'+pos(g.profit)+'">'+fmt(g.profit)+'</b></div></div>'
+      +dmRow('Vendeuses',fmt(g.seller),'Parts des vendeurs de ce magasin')
+      +dmRow('Magasin · '+g.pct+' %',fmt(g.store),g.noSeller?'Dont ventes sans vendeur : '+fmt(g.noSeller):'Sur le reste',pos(g.store))
+      +dmRow('Trésor · '+(100-g.pct)+' %',fmt(g.treasury),'Sur le reste')
+      +'<div style="margin-top:8px"><div class="muted sm" style="margin-bottom:4px">Commissions des vendeurs</div>'+sellerLines+'</div></div>';
+  }).join(''):'<div class="muted sm">Aucune vente sur cette période.</div>';
+  const sellersCard='<div style="margin-bottom:4px"><h3 style="margin:0 0 10px">Par magasin</h3>'+storeCards+'</div>';
   const top=groupSum(periodSales(r),s=>s.productName||'?',s=>+s.total||0).slice(0,5);
   const secs=groupSum(periodSales(r),s=>{const p=S.products.find(x=>x.id===s.productId);return p?secOf(p):'Autre'},s=>+s.total||0);
   const years2=years.map(y=>'<option value="'+y+'"'+(y===yr?' selected':'')+'>'+y+'</option>').join('');
@@ -1413,17 +1442,17 @@ function pDash(){
     +dmRow('Bénéfice (prix − coût)',fmt(sh.profit),'Avant les vendeuses',pos(sh.profit))
     +dmRow('− Vendeuses',fmt(sh.seller),'% du prix, selon le taux de chaque vendeuse')
     +dmRow('= Reste à partager',fmt(sh.rest),'Jamais négatif : une perte ne donne rien aux autres')
-    +dmRow('Magasin (Kris) · '+sp+' %',fmt(sh.store),'Sur le reste',pos(sh.store))
-    +dmRow('Trésor · '+tr+' %',fmt(sh.treasury),'Sur le reste',pos(sh.treasury))
+    +dmRow('Magasins',fmt(sh.store),'Sur le reste',pos(sh.store))
+    +dmRow('Trésor',fmt(sh.treasury),'Sur le reste',pos(sh.treasury))
     +'<p class="muted sm" style="margin:8px 0 0">Si certaines ventes sont en perte, « Reste » peut être différent de « Bénéfice − Vendeuses » : c’est normal, rien ne tombe dans le négatif.</p></div>';
-  const sellersCard='<div class="card" style="margin-bottom:14px"><h3 style="margin:0">Vendeuses et magasin</h3><div style="margin-top:6px">'+(sellerRows||'<div class="muted sm">Aucun vendeur.</div>')+'</div></div>';
-  const invCard=dmCard('Argent en jeu','État actuel, toutes périodes confondues',
-      dmRow('Capital investi',fmt(inv.invested),'Commandes, boîtes et achats directs')
-     +dmRow('Stock prêt à vendre',fmt(inv.stockCost),inv.stockQty+' u. · valeur de vente '+fmt(inv.stockSell)+(inv.low?' · <span style="color:#e8858a">'+inv.low+' en stock bas</span>':''))
-     +dmRow('En route (pas encore à l’inventaire)',fmt(inv.routeCost),inv.routeQty+' u.')
-     +dmRow('À l’entrepôt (pas encore envoyé)',fmt(inv.whCost),inv.whQty+' u.')
-     +dmRow('ROI potentiel',inv.roiPot+' %','Si tout le stock et le route se vendent',pos(inv.roiPot))
-     +dmRow('ROI réalisé',inv.roiReal+' %','(magasin + trésor) ÷ capital investi',pos(inv.roiReal)));
+  const invCard=dmCard('Argent en jeu','Tout ce qui a été acheté, et où ça se trouve',
+      dmRow('Encaissé (depuis le début)',fmt(cashIn),'Paiements reçus des clients')
+     +dmRow('Capital investi (total acheté)',fmt(inv.invested),'= vendu + en stock + en route + entrepôt')
+     +dmRow('  · Déjà vendu (coût des ventes)',fmt(inv.cogs),inv.undetailed?inv.undetailed+' vente(s) sans détail par article, coût inclus':'Coût enregistré sur chaque vente')
+     +dmRow('  · En stock (au coût)',fmt(inv.stockCost),inv.stockQty+' u. · valeur de vente '+fmt(inv.stockSell)+(inv.low?' · <span style="color:#e8858a">'+inv.low+' en stock bas</span>':''))
+     +dmRow('  · En route + entrepôt',fmt(inv.routeCost+inv.whCost),(inv.routeQty+inv.whQty)+' u.')
+     +dmRow('Trésorerie réelle',fmt(cashIn-inv.invested),'Encaissé − capital investi. Négatif = l’argent reçu ne couvre pas encore les achats',pos(cashIn-inv.invested))
+     +dmRow('À recevoir (clients)',fmt(S.sales.filter(s=>!s.voided).reduce((a,s)=>a+(+s.total||0),0)-cashIn),'Ventes à crédit pas encore payées'));
   const body=hero+split+sellersCard+invCard
     +'<div class="card" style="margin-bottom:14px"><h3>Ventes et marge par mois ('+yr+')</h3>'+groupSVG(MOIS,[{n:'Ventes',c:'#c9957a',v:monthlySeries(yr).map(m=>m.total)},{n:'Marge',c:'#8fb996',v:monthlySeries(yr).map(m=>m.margin)}])+'</div>'
     +'<div class="card" style="margin-bottom:14px"><h3>Ventes par section</h3>'+hbars(secs)+'</div>'
@@ -1431,6 +1460,161 @@ function pDash(){
   return header+body+'<button class="btn primary block" data-act="report">📄 Rapport trimestriel (Excel)</button>';
 }
 function periodSales(r){return S.sales.filter(s=>!s.voided&&inRange(s.date,r))}
+
+/* ---------- Magasins et vendeurs : ajout, modification, suppression ---------- */
+// Le rapport vendeur utilise le % du magasin de la vendeuse
+function sellerStorePct(v){return storePctOf(storeOf(v.storeId))}
+// Propriétaire du stock = magasin ('' = Entrepôt QG)
+function ownerOpts(sel){return '<option value="">Entrepôt (QG)</option>'+activeStores().map(x=>'<option value="'+esc(x.id)+'"'+(sel===x.id?' selected':'')+'>'+esc(x.name||'Magasin')+'</option>').join('')}
+function ownerName(id){if(!id)return 'Entrepôt (QG)';const st=storeOf(id);return st?(st.name||'Magasin'):'Magasin supprimé'}
+function storeOptions(sel){return activeStores().map(x=>'<option value="'+esc(x.id)+'"'+(sel===x.id?' selected':'')+'>'+esc(x.name)+'</option>').join('')||'<option value="">Crée d’abord un magasin</option>'}
+function storeSheet(id){
+  const st=id?storeOf(id):null;
+  if(id&&!st) return info('Ce magasin n’existe plus.');
+  const sellers=S.sellers.filter(v=>!v.deleted&&v.storeId===(st&&st.id));
+  sheet(st?'Modifier le magasin':'Nouveau magasin',
+    field('sname','Nom du magasin',st?st.name:'')+field('spct','Part du magasin (% du reste après la vendeuse)',st&&st.pct!=null?st.pct:commCfg().storePct,'type="number" inputmode="decimal" min="0" max="100" step="0.5"')
+    +'<p class="muted sm" style="margin:8px 0 0">Le trésor reçoit le reste. Exemple : 40 % magasin, 60 % trésor.</p>',
+    '<button class="btn primary block" id="stsave">✅ Enregistrer</button>'+(st?'<button class="btn danger block" id="stdel" style="margin-top:8px">🗑 Supprimer le magasin</button>':''),
+    (el,close)=>{
+      el.querySelector('#stsave').onclick=()=>{
+        if(!guard())return;
+        const name=val(el,'sname').trim(), pct=+val(el,'spct');
+        if(!name)return info('Donne un nom au magasin.');
+        if(!(pct>=0&&pct<=100))return info('Le pourcentage doit être entre 0 et 100.');
+        if(st) updDoc('stores',st.id,{name,pct}); else setDoc('stores',nid('STO'),{name,pct,createdAt:Date.now()});
+        close(); toast('Magasin enregistré');
+      };
+      const del=el.querySelector('#stdel');
+      if(del) del.onclick=async()=>{
+        if(!guard())return;
+        if(sellers.length) return info('Ce magasin a '+sellers.length+' vendeur(se)(s). Supprime-les ou change leur magasin d’abord.');
+        const stock=S.products.filter(p=>!p.archived&&!p.deleted&&p.ownerId===st.id).reduce((a,p)=>a+Math.max(0,calc().stock(p)),0);
+        if(stock>0) return info('Ce magasin a '+stock+' unité(s) en stock. Transfère-les d’abord (Inventaire par magasin).');
+        if(!await ask('Supprimer le magasin « '+st.name+' » ?','Supprimer'))return;
+        updDoc('stores',st.id,{deleted:true}); close(); toast('Magasin supprimé');
+      };
+    });
+}
+function sellerEditSheet(id){
+  const v=id?sellerById(id):null;
+  if(id&&!v) return info('Ce vendeur n’existe plus.');
+  if(!activeStores().length) return info('Crée d’abord un magasin : un vendeur appartient à un magasin.');
+  sheet(v?'Modifier le vendeur':'Nouveau vendeur',
+    field('vname','Nom du vendeur',v?v.name:'')
+    +'<label for="vstore">Magasin</label><select id="vstore">'+storeOptions(v?v.storeId:'')+'</select>'
+    +field('vrate','Part du vendeur (% du prix de vente)',v&&v.rate!=null?v.rate:12.5,'type="number" inputmode="decimal" min="0" max="100" step="0.5"'),
+    '<button class="btn primary block" id="vsave">✅ Enregistrer</button>'+(v?'<button class="btn danger block" id="vdel" style="margin-top:8px">🗑 Supprimer le vendeur</button>':''),
+    (el,close)=>{
+      el.querySelector('#vsave').onclick=()=>{
+        if(!guard())return;
+        const name=val(el,'vname').trim(), storeId=val(el,'vstore'), rate=+val(el,'vrate');
+        if(!name)return info('Donne un nom au vendeur.');
+        if(!storeOf(storeId))return info('Choisis un magasin.');
+        if(!(rate>=0&&rate<=100))return info('La part doit être entre 0 et 100.');
+        const d={name,storeId,rate};
+        if(v) updDoc('sellers',v.id,d); else setDoc('sellers',nid('SLR'),{...d,createdAt:Date.now()});
+        close(); toast('Vendeur enregistré');
+      };
+      const del=el.querySelector('#vdel');
+      if(del) del.onclick=async()=>{
+        if(!guard())return;
+        if(!await ask('Supprimer « '+v.name+' » ? Ses ventes passées restent dans l’historique.','Supprimer'))return;
+        updDoc('sellers',v.id,{deleted:true}); close(); toast('Vendeur supprimé');
+      };
+    });
+}
+// Page Magasins & vendeurs
+function pSellers(){
+  const m=monthRange();
+  const stores=activeStores();
+  const storeCard=st=>{
+    const sellers=S.sellers.filter(v=>!v.deleted&&v.storeId===st.id);
+    const k=calc();
+    const units=S.products.filter(p=>!p.archived&&!p.deleted&&p.ownerId===st.id).reduce((a,p)=>a+Math.max(0,k.stock(p)),0);
+    const rows=sellers.length?sellers.map(v=>{const d=commissionData(v,m.from,m.to);
+      return '<div class="item" style="display:flex;gap:10px;align-items:center;padding:12px 14px">'
+        +'<button data-commopen="'+esc(v.id)+'" style="flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;color:inherit"><div><b>'+esc(v.name)+'</b></div><div class="muted sm">Part '+(+v.rate||0)+' % du prix · '+d.rows.length+' vente(s) ce mois</div></button>'
+        +'<div style="text-align:right;flex:none;margin-right:6px"><div class="muted sm">Commission</div><b style="color:#f6dccb">'+fmt(d.commission)+'</b></div>'
+        +'<button data-vedit="'+esc(v.id)+'" class="btn" style="margin:0;min-height:38px;padding:0 10px;flex:none">✏</button></div>';}).join('')
+      :'<p class="muted sm" style="margin:4px 0">Aucun vendeur dans ce magasin.</p>';
+    return '<div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;align-items:center"><div><h3 style="margin:0">'+esc(st.name)+'</h3><div class="muted sm" style="margin-top:4px">Part du magasin : <b style="color:#f6dccb">'+storePctOf(st)+' %</b> du reste · '+units+' u. en stock</div></div>'
+      +'<button data-sedit="'+esc(st.id)+'" class="btn" style="margin:0;min-height:38px;padding:0 12px;flex:none">✏ Modifier</button></div>'
+      +'<div style="margin-top:12px;display:grid;gap:8px">'+rows+'</div>'
+      +(CAN?'<button class="btn block" data-vnew="'+esc(st.id)+'" style="margin-top:10px">＋ Ajouter un vendeur à '+esc(st.name)+'</button>':'')+'</div>';
+  };
+  const intro='<p class="hint" style="margin:0 0 14px">Un vendeur appartient à un magasin. Une vente faite par un vendeur rapporte d’abord sa part, puis le magasin de ce vendeur prend son %. Une vente sans vendeur va au magasin de l’article.</p>';
+  const add=CAN?'<button class="btn primary block" data-snew="1" style="margin-bottom:14px">＋ Nouveau magasin</button>':'';
+  if(!stores.length) return intro+add+'<div class="empty">Aucun magasin. Crée ton premier magasin (par exemple « Kris »).</div><div style="height:70px"></div>';
+  return intro+add+stores.map(storeCard).join('')+'<div style="height:70px"></div>';
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest&&e.target;
+  if(!t||e.target.closest('.sheetbg'))return;
+  const sn=e.target.closest('[data-snew]'); if(sn){storeSheet(null);return}
+  const se=e.target.closest('[data-sedit]'); if(se){storeSheet(se.dataset.sedit);return}
+  const vn=e.target.closest('[data-vnew]'); if(vn){sellerEditSheet(null);return}
+  const ve=e.target.closest('[data-vedit]'); if(ve){sellerEditSheet(ve.dataset.vedit);return}
+});
+// Migration unique : créer « Kris » si aucun magasin, rattacher les vendeurs sans magasin, ramener le stock des vendeurs au magasin
+function migrateStores(){
+  if(!COLS.every(c=>SYNC[c])) return setTimeout(migrateStores,800);
+  if(S.settings.some(x=>x.id==='migration-stores')) return;
+  let id=activeStores()[0]?activeStores()[0].id:'';
+  if(!id && (S.sellers.length||S.sales.length||S.products.some(p=>p.ownerId))){
+    id=nid('STO'); setDoc('stores',id,{name:'Kris',pct:40,createdAt:Date.now()});
+  }
+  if(id){
+    // vendeur à 0 % = le magasin lui-même : ses ventes deviennent des ventes du magasin (sans vendeuse)
+    S.sellers.filter(v=>!v.deleted&&(+v.rate||0)===0).forEach(v=>{
+      S.sales.filter(s=>s.sellerId===v.id).forEach(s=>updDoc('sales',s.id,{sellerId:''}));
+      updDoc('sellers',v.id,{deleted:true});
+    });
+    S.sellers.filter(v=>!v.deleted&&!storeOf(v.storeId)).forEach(v=>updDoc('sellers',v.id,{storeId:id}));
+    S.products.filter(p=>p.ownerId&&!storeOf(p.ownerId)).forEach(p=>{const v=sellerById(p.ownerId);updDoc('products',p.id,{ownerId:(v&&storeOf(v.storeId))?v.storeId:id})});
+  }
+  setDoc('settings','migration-stores',{done:true,at:Date.now()});
+}
+setTimeout(migrateStores,2000);
+
+/* ---------- Rapport vendeur : même formule que la répartition, avec le % du magasin de la vendeuse ---------- */
+function commissionData(v,from,to){
+  const rows=S.sales.filter(s=>!s.voided&&s.sellerId===v.id&&(!from||s.date>=from)&&(!to||s.date<=to)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  const cost=s=>s.costCOP!=null?(+s.costCOP||0):(+s.costCAD||0)*rate('CAD');
+  const lines=rows.map(s=>{
+    const total=+s.total||0, c=cost(s);
+    const r=splitSale(total,c,+v.rate||0,sellerStorePct(v));
+    return {date:s.date,invoice:s.invoice||s.id,product:s.productName||'',qty:+s.qty||0,total,cost:c,profit:r.profit,base:total,rest:r.rest,commission:r.seller,store:r.store,treasury:r.treasury};
+  });
+  const sum=f=>lines.reduce((a,r)=>a+r[f],0);
+  return {rows:lines,total:sum('total'),cost:sum('cost'),profit:sum('profit'),base:sum('base'),commission:r2(sum('commission')),store:r2(sum('store')),treasury:r2(sum('treasury'))};
+}
+function commissionSheet(v){
+  const now=new Date(); const first=new Date(now.getFullYear(),now.getMonth(),1);
+  const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const sp=sellerStorePct(v), st=storeOf(v.storeId);
+  sheet('Commission · '+v.name,
+    '<div class="row"><div><label for="cf">Du</label><input id="cf" type="date" value="'+iso(first)+'"></div><div><label for="ct">Au</label><input id="ct" type="date" value="'+iso(now)+'"></div></div>'
+    +'<div id="cres" style="margin-top:12px"></div>',
+    '<button class="btn primary block" id="cx">📥 Exporter Excel</button>',
+    (el,close)=>{
+      let cur=null;
+      const draw=()=>{
+        const d=commissionData(v,val(el,'cf'),val(el,'ct')); cur=d;
+        const detail=d.rows.length?d.rows.map(r=>'<div class="item" style="display:block;cursor:default;padding:10px 12px"><div class="row" style="justify-content:space-between"><b>'+esc(r.product||'Vente')+'</b><b style="color:#f6dccb">'+fmt(r.commission)+'</b></div>'
+          +'<div class="muted sm" style="margin-top:4px">'+esc(r.date)+' · prix '+fmt(r.total)+' − coût '+fmt(r.cost)+' = bénéfice '+fmt(r.profit)+'</div>'
+          +'<div class="muted sm">Vendeuse '+(+v.rate||0)+' % du prix = '+fmt(r.commission)+' · reste '+fmt(r.rest)+' (magasin '+fmt(r.store)+' · trésor '+fmt(r.treasury)+')</div></div>').join('')
+          :'<p class="muted sm">Aucune vente sur cette période.</p>';
+        el.querySelector('#cres').innerHTML=
+          '<div class="kpis"><div class="kpi"><small>Ventes</small><b style="font-size:18px">'+fmt(d.total)+'</b></div><div class="kpi"><small>Bénéfice (prix − coût)</small><b style="font-size:18px">'+fmt(d.profit)+'</b></div></div>'
+          +'<div class="card" style="margin:10px 0;background:#2a1f17;padding:12px 14px"><div class="sm muted">Commission de '+esc(v.name)+' ('+(+v.rate||0)+' % du prix)</div><div style="font-size:24px;font-weight:800;color:#f6dccb;margin-top:2px">'+fmt(d.commission)+'</div><div class="muted sm">Magasin '+esc(st?st.name:'')+' ('+sp+' %) : '+fmt(d.store)+' · trésor : '+fmt(d.treasury)+'</div></div>'
+          +'<p class="muted sm" style="margin:0 0 6px">'+d.rows.length+' vente(s). Les ventes annulées sont exclues. Commission = % du prix, même en perte.</p>'
+          +'<div style="display:grid;gap:8px;max-height:45vh;overflow:auto">'+detail+'</div>';
+      };
+      el.querySelector('#cf').onchange=draw; el.querySelector('#ct').onchange=draw; draw();
+      el.querySelector('#cx').onclick=()=>exportCommission(v,cur,val(el,'cf'),val(el,'ct'));
+    });
+}
 </script>
 
 <script>/* ---------- Commandes en ligne et entrepôt ---------- */
@@ -1446,8 +1630,9 @@ function orderCalc(O){
   const items=O.items||[];
   const sub=items.reduce((a,i)=>a+lineOf(i),0);
   const ship=+O.ship||0, base=sub+ship;
-  const tps=O.taxOn?r2(base*TPS_R):0, tvq=O.taxOn?r2(base*TVQ_R):0;
-  const paid=r2(base+tps+tvq);
+  const manual=O.taxManual!=null&&O.taxManual!==''&&!isNaN(+O.taxManual);
+  const tps=(!manual&&O.taxOn)?r2(base*TPS_R):0, tvq=(!manual&&O.taxOn)?r2(base*TVQ_R):0;
+  const paid=r2(base+(manual?+O.taxManual:tps+tvq));
   const costBase=taxRec()?r2(base):paid;
   return {sub:r2(sub),ship,base:r2(base),tps,tvq,paid,costBase,
     items:items.map(i=>{const line=lineOf(i),q=+i.qty||0;const share=sub>0?line/sub:0;const unit=q>0?r2(costBase*share/q):0;return {...i,line:r2(line),unitCost:unit,lineCostRaw:sub>0?costBase*share:0,remaining:q-(+i.moved||0)}})};
@@ -1472,6 +1657,36 @@ function parseOrderText(txt){
     for(let j=i+1;j<Math.min(L.length,i+4);j++){const q=L[j].match(/QT[ÉE]\s*:\s*(\d+)\s*([\d\s]*[.,]\d{2})?/i);if(q){qty=+q[1]||1;line=q[2]?numFR(q[2]):0;break}}
     out.push({id:nid('OI'),name:name||sku,sku,qty,line});
   });
+  return out;
+}
+// Lit un document complet (texte copié ou PDF) : articles, transport, total payé, date, numéro de commande
+function parseOrderDoc(txt){
+  const items=parseOrderText(txt);
+  const num=s=>numFR(String(s||'').replace(/\s/g,''));
+  const sh=txt.match(/Standard\s*([\d\s]+,\d{2})\s*\$/i);
+  const totals=[...txt.matchAll(/([\d\s]+,\d{2})\s*\$\s*CA/g)].map(m=>num(m[1]));
+  const dt=txt.match(/Date de la commande\s*(\d{2})-(\d{2})-(\d{4})/i);
+  const ref=txt.match(/Num[ée]ro de commande\s*(\d{6,})/i);
+  return {items, ship:sh?num(sh[1]):null, total:totals.length?totals[totals.length-1]:null,
+    date:dt?dt[3]+'-'+dt[2]+'-'+dt[1]:null, ref:ref?ref[1]:''};
+}
+// Lecture d'un PDF dans le navigateur (pdf.js chargé à la demande)
+let _pdfjs=null;
+function loadPdfJs(){
+  if(_pdfjs) return _pdfjs;
+  _pdfjs=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';s.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';res(window.pdfjsLib)};s.onerror=()=>{_pdfjs=null;rej(new Error('pdf'))};document.head.appendChild(s)});
+  return _pdfjs;
+}
+async function pdfToText(file){
+  const lib=await loadPdfJs();
+  const doc=await lib.getDocument({data:await file.arrayBuffer()}).promise;
+  let out='';
+  for(let p=1;p<=doc.numPages;p++){
+    const tc=await (await doc.getPage(p)).getTextContent();
+    let lastY=null, line='';
+    tc.items.forEach(it=>{const y=Math.round(it.transform[5]);if(lastY!==null&&Math.abs(y-lastY)>2){out+=line.trim()+'\n';line=''}line+=it.str+(it.hasEOL?'\n':' ');lastY=y});
+    out+=line.trim()+'\n';
+  }
   return out;
 }
 function pOrders(){
@@ -1507,10 +1722,11 @@ function orderSheet(id){
     +'</div>').join('');
   const intro='<div class="card" style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><b style="font-size:17px">'+esc(O.code)+'</b><span class="pill '+(locked?'':'warn')+'">'+(locked?'Articles en boîte':'À compléter')+'</span></div><p class="muted sm" style="margin:6px 0 0">Une commande, c’est ce que tu as acheté sur le site. Les articles vont d’abord à l’entrepôt.</p></div>';
   const step1=card(1,'Infos de la commande',field('ostore','Nom de la boutique',O.store||'')+field('odate','Date de la commande',O.date,'type="date"')+'<label>Devise (la monnaie payée)</label>'+seg(O.cur));
-  const paste=locked?'':'<div class="sm muted" style="margin-bottom:6px">Le plus rapide : copie la section « Vos articles » du site, colle-la ici, puis touche Importer.</div><textarea id="opaste" rows="3" style="width:100%;font-size:14px" placeholder="Colle le texte du site ici"></textarea><button type="button" class="btn block" id="oimp" style="margin:8px 0 12px">📥 Importer les articles collés</button>';
+  const paste=locked?'':'<div class="sm muted" style="margin-bottom:6px">Le plus rapide : copie la section « Vos articles » du site, colle-la ici, puis touche Importer.</div><textarea id="opaste" rows="3" style="width:100%;font-size:14px" placeholder="Colle le texte du site ici"></textarea><button type="button" class="btn block" id="oimp" style="margin:8px 0 12px">📥 Importer les articles collés</button><label class="btn block" style="display:block;text-align:center;margin:0 0 12px;cursor:pointer">📄 Importer le PDF de la commande<input type="file" id="opdf" accept="application/pdf" hidden></label>';
   const step2=card(2,'Articles commandés',paste+'<div id="orows">'+rowsHtml(O.items)+'</div>'+(locked?'':'<button type="button" class="btn block" id="oadd">＋ Ajouter un article à la main</button>'));
   const step3=card(3,'Transport et taxes',field('oship','Transport payé au site',O.ship||'','type="number" inputmode="decimal" min="0" step="0.01"')
-    +'<label style="display:flex;align-items:center;gap:10px;margin-top:12px"><input type="checkbox" id="otax" '+(O.taxOn?'checked':'')+' style="width:auto;min-height:0;margin:0"> Le site a ajouté les taxes (TPS 5 % + TVQ 9,975 %)</label>');
+    +field('otaxm','Taxes payées (indiquées sur le document, facultatif)',O.taxManual!=null?O.taxManual:'','type="number" inputmode="decimal" min="0" step="0.01"')
+    +'<label style="display:flex;align-items:center;gap:10px;margin-top:12px"><input type="checkbox" id="otax" '+(O.taxOn?'checked':'')+' style="width:auto;min-height:0;margin:0"> Calculer les taxes moi-même (TPS 5 % + TVQ 9,975 %)</label>');
   const step4=card(4,'Résumé',"<div id=\"osum\"></div>");
   const body=intro+step1+step2+step3+step4;
   const foot='<button class="btn primary block" id="osave">✅ Enregistrer la commande</button>'
@@ -1518,7 +1734,7 @@ function orderSheet(id){
     +(cur?'<button class="btn danger block" id="odel" style="margin-top:8px">🗑 Supprimer la commande</button>':'');
   sheet(O.code,body,foot,(el,close)=>{
     const read=()=>{const items=O.items.map((x,n)=>({id:x.id||nid('OI'),name:val(el,'on'+n).trim(),sku:val(el,'os'+n).trim(),qty:+val(el,'oq'+n)||0,line:r2(val(el,'ol'+n)),photo:x.photo||''}));
-      return {...O,store:val(el,'ostore').trim(),date:val(el,'odate'),cur:(el.querySelector('#ocur .on')||{dataset:{c:O.cur}}).dataset.c,ship:+val(el,'oship')||0,taxOn:el.querySelector('#otax').checked,items}};
+      return {...O,store:val(el,'ostore').trim(),date:val(el,'odate'),cur:(el.querySelector('#ocur .on')||{dataset:{c:O.cur}}).dataset.c,ship:+val(el,'oship')||0,taxOn:el.querySelector('#otax').checked,taxManual:val(el,'otaxm')!==''?+val(el,'otaxm'):null,ref:O.ref||'',items}};
     const sum=()=>{const R=read();const C=orderCalc(R);const c=R.cur;const rec=taxRec();
       el.querySelector('#osum').innerHTML='<div class="kpis" style="margin:0 0 8px"><div class="kpi"><small>Articles</small><b style="font-size:18px">'+C.sub.toFixed(2)+' '+c+'</b></div><div class="kpi"><small>Transport</small><b style="font-size:18px">'+C.ship.toFixed(2)+' '+c+'</b></div></div>'
         +'<div class="sm muted">TPS : '+C.tps.toFixed(2)+' · TVQ : '+C.tvq.toFixed(2)+'</div>'
@@ -1537,6 +1753,28 @@ function orderSheet(id){
       if(!got.length) return info('Je ne trouve pas d’articles dans ce texte. Copie la section « Vos articles » du site.');
       O=read(); O.items=O.items.filter(i=>i.name||i.sku).concat(got);
       el.querySelector('#opaste').value=''; redraw(); toast(got.length+' article(s) importé(s)');
+    };
+    const pdfIn=el.querySelector('#opdf');
+    if(pdfIn) pdfIn.onchange=async e=>{
+      const f=e.target.files&&e.target.files[0]; if(!f) return;
+      try{
+        const doc=parseOrderDoc(await pdfToText(f));
+        if(!doc.items.length) return info('Je ne trouve pas d’articles dans ce PDF.');
+        O=read();
+        O.items=O.items.filter(i=>i.name||i.sku).concat(doc.items);
+        if(doc.ship!=null) O.ship=doc.ship;
+        if(doc.date) O.date=doc.date;
+        if(doc.ref) O.ref=doc.ref;
+        if(!O.store) O.store='Bath & Body Works';
+        O.cur='CAD';
+        const sub=O.items.reduce((a,i)=>a+lineOf(i),0);
+        O.taxManual=doc.total!=null?r2(doc.total-sub-(O.ship||0)):null;
+        O.taxOn=false;
+        el.querySelector('#ostore').value=O.store; el.querySelector('#odate').value=O.date||'';
+        el.querySelector('#oship').value=O.ship||'';
+        redraw();
+        toast(doc.items.length+' article(s) lu(s) · total '+(doc.total!=null?doc.total.toFixed(2)+' $':'non trouvé'));
+      }catch(x){info('Impossible de lire ce PDF. Essaie de coller le texte à la place.')}
     };
     bind(); sum();
     const sv=el.querySelector('#osave'); if(sv) sv.onclick=()=>{if(!guard())return;const R=read();R.items=R.items.filter(i=>i.name&&i.qty>0);if(!R.items.length)return info('Ajoute au moins un article (nom et quantité).');saveOrder(R);close();toast('Commande enregistrée')};
