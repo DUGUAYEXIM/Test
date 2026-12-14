@@ -374,7 +374,7 @@ async function desiredPrivate(){
   const k=calc(), products={}, productCosts={}, customers={}, customerAccounts={}, sellers={};
   for(const v of S.sellers){
     if(v.deleted||!v.authUid) continue;
-    sellers[v.authUid]={name:v.name||'',commissionPct:+v.rate||0,active:true};
+    sellers[v.authUid]={name:v.name||'',commissionPct:+v.rate||0,active:v.active!==false,goal:+v.goal||0,email:v.email||''};
   }
   for(const p of S.products){
     if(p.archived||p.deleted) continue;
@@ -842,10 +842,81 @@ el.querySelectorAll('[data-sale]').forEach(r=>r.onclick=()=>{close();saleSheet(r
 const tp=el.querySelector('#topay');if(tp)tp.onclick=()=>{close();paySheet(id)};
 const sv=el.querySelector('#sv');if(sv)sv.onclick=()=>{if(!guard())return;const name=val(el,'fn').trim();if(!name)return info('Le nom est obligatoire.');const d={name,phone:val(el,'fph').trim(),email:val(el,'fe').trim(),doc:val(el,'fd').trim(),notes:val(el,'fno').trim()};
 if(isNew){d.created=today();d.createdAt=Date.now();setDoc('customers',nid('CLI'),d)}else updDoc('customers',id,d);close();toast('Client enregistré')}})}
-function sellerSheet(id){const v=S.sellers.find(x=>x.id===id)||{};const isNew=!id;
-sheet(isNew?'Nouveau vendeur':v.name,`${field('fn','Nom *',v.name)}${field('fph','Téléphone',v.phone,'type="tel" inputmode="tel"')}${field('fci','Ville (où est l’inventaire)',v.city)}${field('fr','Part vendeuse (% du prix)',v.rate??(isNew?12.5:0),'type="number" inputmode="decimal" min="0" max="100" step="0.1"')}${field('fuid','UID du compte de connexion (Firebase)',v.authUid||'')}`,CAN?'<button class="btn primary block" id="sv">Enregistrer</button>':'',(el,close)=>{
-if(!isNew){const rb=document.createElement('button');rb.type='button';rb.className='btn block';rb.style.marginTop='8px';rb.textContent='📊 Rapport de commission';rb.onclick=()=>commissionSheet(v);el.querySelector('.bd').appendChild(rb)}
-const sv=el.querySelector('#sv');if(sv)sv.onclick=()=>{if(!guard())return;const name=val(el,'fn').trim();if(!name)return info('Le nom est obligatoire.');const d={name,phone:val(el,'fph').trim(),city:val(el,'fci').trim(),rate:+val(el,'fr')||0,base:'sale'||'sale',authUid:val(el,'fuid').trim()};if(isNew)setDoc('sellers',nid('VEN'),d);else updDoc('sellers',id,d);close();toast('Vendeur enregistré')}})}
+/* ---------- création de compte vendeur (sans quitter la session admin) ---------- */
+async function createSellerAccount(email,name,rate,goal){
+  if(!PUB.ok||!PUB.db||!PUB.user) throw new Error('connecte-toi d’abord à la boutique');
+  const pw=Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2).toUpperCase()+'!9a';
+  const app=firebase.initializeApp(window.FIREBASE_CONFIG,'vendeur-'+Date.now());
+  try{
+    const cred=await app.auth().createUserWithEmailAndPassword(email,pw);
+    const uid=cred.user.uid;
+    await PUB.db.collection('sellers').doc(uid).set({name,commissionPct:+rate||0,goal:+goal||0,active:true,email});
+    await app.auth().sendPasswordResetEmail(email);
+    await app.auth().signOut();
+    return uid;
+  }finally{
+    await app.delete().catch(()=>{});
+  }
+}
+function sellerSheet(id){
+  const v=S.sellers.find(x=>x.id===id)||{};const isNew=!id;
+  const needAcc=isNew||!v.authUid;
+  const actBox=(!isNew&&v.authUid)?`<label style="display:flex;gap:10px;align-items:center;margin:14px 0"><input type="checkbox" id="fact" ${v.active===false?'':'checked'} style="width:auto;min-height:0"> Compte actif (peut se connecter)</label>`:'';
+  const emHint=isNew?'<p class="muted sm">Un courriel est envoyé au vendeur pour choisir son mot de passe.</p>'
+    :(v.authUid?`<p class="muted sm">Compte de connexion : lié (${esc(v.email||'')})</p>`
+      :'<p class="muted sm">Pas encore de compte de connexion. Ajoute un courriel pour le créer : ses ventes déjà faites restent sur sa fiche.</p>');
+  sheet(isNew?'Nouveau vendeur':v.name,
+    `${field('fn','Nom *',v.name)}`
+    +`${needAcc?field('fem',isNew?'Courriel de connexion *':'Courriel de connexion (pour créer son compte)',isNew?'':(v.email||''),'type="email" inputmode="email" autocapitalize="off"'):''}`
+    +`${field('fph','Téléphone',v.phone,'type="tel" inputmode="tel"')}${field('fci','Ville (où est l’inventaire)',v.city)}`
+    +`${field('fr','Part vendeuse (% du prix)',v.rate??(isNew?12.5:0),'type="number" inputmode="decimal" min="0" max="100" step="0.1"')}${field('fgoal','Objectif mensuel (COP)',v.goal||3000000,'type="number" inputmode="numeric" min="0" step="100000"')}`
+    +`${emHint}${actBox}`,
+    CAN?'<button class="btn primary block" id="sv">Enregistrer</button>':'',
+    (el,close)=>{
+      if(!isNew){const rb=document.createElement('button');rb.type='button';rb.className='btn block';rb.style.marginTop='8px';rb.textContent='📊 Rapport de commission';rb.onclick=()=>commissionSheet(v);el.querySelector('.bd').appendChild(rb)}
+      const sv=el.querySelector('#sv');
+      if(!sv)return;
+      sv.onclick=async()=>{
+        if(!guard())return;
+        const name=val(el,'fn').trim();if(!name)return info('Le nom est obligatoire.');
+        const rate=+val(el,'fr')||0;
+        const goal=+val(el,'fgoal')||0;
+        const base={name,phone:val(el,'fph').trim(),city:val(el,'fci').trim(),rate,goal,base:'sale'};
+        const emEl=el.querySelector('#fem');
+        const em=emEl?emEl.value.trim().toLowerCase():'';
+        if(isNew){
+          if(!em)return info('Le courriel est obligatoire.');
+          if(S.sellers.some(x=>!x.deleted&&String(x.email||'').toLowerCase()===em))return info('Ce courriel est déjà utilisé par un vendeur.');
+          sv.disabled=true;sv.textContent='Création du compte…';
+          try{
+            const uid=await createSellerAccount(em,name,rate,goal);
+            setDoc('sellers',nid('VEN'),{...base,email:em,authUid:uid,active:true});
+            close();toast('Vendeur créé · un courriel a été envoyé à '+em);
+          }catch(e){sv.disabled=false;sv.textContent='Enregistrer';info('Création impossible : '+(e.message||e))}
+          return;
+        }
+        // Fiche existante : on garde son historique (les ventes restent liées à sa fiche)
+        if(!v.authUid&&em){
+          if(S.sellers.some(x=>x.id!==id&&!x.deleted&&String(x.email||'').toLowerCase()===em))return info('Ce courriel est déjà utilisé par un autre vendeur.');
+          sv.disabled=true;sv.textContent='Création du compte…';
+          try{
+            const uid=await createSellerAccount(em,name,rate,goal);
+            updDoc('sellers',id,{...base,email:em,authUid:uid,active:true});
+            close();toast(name+' : compte créé · un courriel a été envoyé à '+em);
+          }catch(e){sv.disabled=false;sv.textContent='Enregistrer';info('Création impossible : '+(e.message||e))}
+          return;
+        }
+        const act=el.querySelector('#fact')?el.querySelector('#fact').checked:undefined;
+        const d={...base};if(act!==undefined)d.active=act;
+        updDoc('sellers',id,d);
+        if(v.authUid&&PUB.ok&&PUB.user){
+          const up={name,commissionPct:rate,goal};if(act!==undefined)up.active=act;
+          PUB.db.collection('sellers').doc(v.authUid).update(up).catch(e=>info('Statut non mis à jour en ligne : '+(e.message||e)));
+        }
+        close();toast('Vendeur enregistré');
+      };
+    });
+}
 function wa(key,total){const c=cust(key);let n=String(c?.phone||'').replace(/\D/g,'');if(!n)return '';if(n.length===10)n='57'+n;const m='Hola '+c.name+', te recuerdo que tienes un saldo pendiente de '+fmt(total)+'. ¡Gracias!';return `<a class="btn block" style="margin-bottom:8px;text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent(m)}">💬 Rappel par WhatsApp</a>`}
 function paySheet(cid){const k=calc();const key=cid==='_'?'':cid;const open=S.sales.filter(s=>(s.customerId||'')===key&&k.bal(s)>0).sort((a,b)=>String(a.date).localeCompare(b.date)||(a.createdAt||0)-(b.createdAt||0));
 if(!open.length)return info('Aucun solde à encaisser.');
@@ -2247,7 +2318,8 @@ async function acceptRequest(r,useProp,note){
       else{cid=nid('CLI');setDoc('customers',cid,{name:r.newCustomer.name,phone:r.newCustomer.phone||'',createdAt:Date.now()})}
     }
     // 1) décision dans la base partagée (si ça échoue, rien n'est écrit localement)
-    await PUB.db.collection('saleRequests').doc(r.id).update({status:'accepted',decidedAt:firebase.firestore.FieldValue.serverTimestamp(),decisionNote:note});
+    const acceptedTotal=items.reduce((a,i)=>a+r2(i.qty*i.price),0);
+    await PUB.db.collection('saleRequests').doc(r.id).update({status:'accepted',decidedAt:firebase.firestore.FieldValue.serverTimestamp(),decisionNote:note,acceptedTotal});
     // 2) ventes locales (le stock se met à jour automatiquement via calc())
     const seller=S.sellers.find(v=>v.authUid===r.sellerUid)||null;
     const inv=nid('FAC'), now=Date.now(), kind=cid?'credit':'cash';
