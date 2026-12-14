@@ -679,6 +679,7 @@ if(pending>0){c.textContent='Enregistrement…';c.className='chip warn'}else if(
 /* ---------- pages ---------- */
 const TITLES={reqs:'Demandes vendeurs',vinv:'Inventaire par magasin',orders:'Commandes & entrepôt',lots:'Commandes & lots',home:'Accueil',dash:'Tableau de bord',stock:'Stock',credits:'Crédits',more:'Plus',clients:'Clients',sellers:'Vendeurs',backup:'Sauvegarde',history:'Historique des ventes'};
 function go(p){if(p==='stock')stockSec=null;page=p;render()}
+const REQ={list:[],unsub:null,known:null,busy:false,err:''};
 function render(){const k=calc();$('#title').textContent=(page==='stock'&&stockSec!=null)?stockSec:TITLES[page];$('#back').style.display=(['clients','sellers','backup','history','dash','lots','orders','vinv','reqs'].includes(page)||(page==='stock'&&stockSec!=null))?'block':'none';
 document.querySelectorAll('#tabs [data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===(['clients','sellers','backup','history','dash','lots','orders','vinv','reqs'].includes(page)?'more':page)));
 const v=$('#view');const focus=document.activeElement&&document.activeElement.id,pos=document.activeElement&&document.activeElement.selectionStart;
@@ -2145,7 +2146,7 @@ function deleteOrderCascade(O){
 }
 </script>
 <script>/* ---------- demandes des vendeurs (base partagée) ---------- */
-const REQ={list:[],unsub:null,known:null,busy:false};
+
 function startReqListener(){
   if(REQ.unsub||!PUB.db||!PUB.user) return;
   try{
