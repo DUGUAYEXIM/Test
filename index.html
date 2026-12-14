@@ -346,7 +346,7 @@ function shrinkPhoto(src){
 }
 async function desiredPublic(){const k=calc();const out={};for(const p of S.products){if(p.archived||p.deleted||p.online===false)continue;const photo=await shrinkPhoto(p.photo);out[p.id]=publicDoc({...p,photo},k)}return out}
 function schedulePublish(delay){if(!PUB.ok)return;clearTimeout(PUB.timer);PUB.timer=setTimeout(()=>publishNow(),delay??1500)}
-function onDataChange(c){if(c==='products'||c==='sales'||c==='moves')schedulePublish();if(c==='products'||c==='customers')schedulePrivate()}
+function onDataChange(c){if(c==='products'||c==='sales'||c==='moves')schedulePublish();if(c==='products'||c==='customers'||c==='sellers')schedulePrivate()}
 async function publishNow(){
   if(!PUB.ok||!PUB.user) return;
   if(!COLS.every(k=>SYNC[k])||!S.products.length) return;
@@ -371,7 +371,11 @@ async function publishNow(){
 const PRIV={timer:null,running:false,again:false,last:{},err:''};
 try{PRIV.last=JSON.parse(localStorage.getItem('priv-last')||'{}')||{}}catch(e){}
 async function desiredPrivate(){
-  const k=calc(), products={}, productCosts={}, customers={}, customerAccounts={};
+  const k=calc(), products={}, productCosts={}, customers={}, customerAccounts={}, sellers={};
+  for(const v of S.sellers){
+    if(v.deleted||!v.authUid) continue;
+    sellers[v.authUid]={name:v.name||'',commissionPct:+v.rate||0,active:true};
+  }
   for(const p of S.products){
     if(p.archived||p.deleted) continue;
     const photo=await shrinkPhoto(p.photo);
@@ -383,7 +387,7 @@ async function desiredPrivate(){
     customers[c.id]={name:c.name||'',phone:c.phone||''};
     customerAccounts[c.id]={email:c.email||'',doc:c.doc||'',notes:c.notes||'',created:c.created||''};
   }
-  return {products,productCosts,customers,customerAccounts};
+  return {products,productCosts,customers,customerAccounts,sellers};
 }
 async function publishPrivate(){
   if(!PUB.ok||!PUB.user) return;
@@ -838,9 +842,9 @@ const tp=el.querySelector('#topay');if(tp)tp.onclick=()=>{close();paySheet(id)};
 const sv=el.querySelector('#sv');if(sv)sv.onclick=()=>{if(!guard())return;const name=val(el,'fn').trim();if(!name)return info('Le nom est obligatoire.');const d={name,phone:val(el,'fph').trim(),email:val(el,'fe').trim(),doc:val(el,'fd').trim(),notes:val(el,'fno').trim()};
 if(isNew){d.created=today();d.createdAt=Date.now();setDoc('customers',nid('CLI'),d)}else updDoc('customers',id,d);close();toast('Client enregistré')}})}
 function sellerSheet(id){const v=S.sellers.find(x=>x.id===id)||{};const isNew=!id;
-sheet(isNew?'Nouveau vendeur':v.name,`${field('fn','Nom *',v.name)}${field('fph','Téléphone',v.phone,'type="tel" inputmode="tel"')}${field('fci','Ville (où est l’inventaire)',v.city)}${field('fr','Part vendeuse (% du prix)',v.rate??(isNew?12.5:0),'type="number" inputmode="decimal" min="0" max="100" step="0.1"')}`,CAN?'<button class="btn primary block" id="sv">Enregistrer</button>':'',(el,close)=>{
+sheet(isNew?'Nouveau vendeur':v.name,`${field('fn','Nom *',v.name)}${field('fph','Téléphone',v.phone,'type="tel" inputmode="tel"')}${field('fci','Ville (où est l’inventaire)',v.city)}${field('fr','Part vendeuse (% du prix)',v.rate??(isNew?12.5:0),'type="number" inputmode="decimal" min="0" max="100" step="0.1"')}${field('fuid','UID du compte de connexion (Firebase)',v.authUid||'')}`,CAN?'<button class="btn primary block" id="sv">Enregistrer</button>':'',(el,close)=>{
 if(!isNew){const rb=document.createElement('button');rb.type='button';rb.className='btn block';rb.style.marginTop='8px';rb.textContent='📊 Rapport de commission';rb.onclick=()=>commissionSheet(v);el.querySelector('.bd').appendChild(rb)}
-const sv=el.querySelector('#sv');if(sv)sv.onclick=()=>{if(!guard())return;const name=val(el,'fn').trim();if(!name)return info('Le nom est obligatoire.');const d={name,phone:val(el,'fph').trim(),city:val(el,'fci').trim(),rate:+val(el,'fr')||0,base:'sale'||'sale'};if(isNew)setDoc('sellers',nid('VEN'),d);else updDoc('sellers',id,d);close();toast('Vendeur enregistré')}})}
+const sv=el.querySelector('#sv');if(sv)sv.onclick=()=>{if(!guard())return;const name=val(el,'fn').trim();if(!name)return info('Le nom est obligatoire.');const d={name,phone:val(el,'fph').trim(),city:val(el,'fci').trim(),rate:+val(el,'fr')||0,base:'sale'||'sale',authUid:val(el,'fuid').trim()};if(isNew)setDoc('sellers',nid('VEN'),d);else updDoc('sellers',id,d);close();toast('Vendeur enregistré')}})}
 function wa(key,total){const c=cust(key);let n=String(c?.phone||'').replace(/\D/g,'');if(!n)return '';if(n.length===10)n='57'+n;const m='Hola '+c.name+', te recuerdo que tienes un saldo pendiente de '+fmt(total)+'. ¡Gracias!';return `<a class="btn block" style="margin-bottom:8px;text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent(m)}">💬 Rappel par WhatsApp</a>`}
 function paySheet(cid){const k=calc();const key=cid==='_'?'':cid;const open=S.sales.filter(s=>(s.customerId||'')===key&&k.bal(s)>0).sort((a,b)=>String(a.date).localeCompare(b.date)||(a.createdAt||0)-(b.createdAt||0));
 if(!open.length)return info('Aucun solde à encaisser.');
