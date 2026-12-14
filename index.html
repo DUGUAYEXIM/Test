@@ -1826,21 +1826,69 @@ function sellerEditSheet(id){
   const v=id?sellerById(id):null;
   if(id&&!v) return info('Ce vendeur n’existe plus.');
   if(!activeStores().length) return info('Crée d’abord un magasin : un vendeur appartient à un magasin.');
-  sheet(v?'Modifier le vendeur':'Nouveau vendeur',
-    field('vname','Nom du vendeur',v?v.name:'')
+  const hasAcc=!!(v&&v.authUid);
+  const m=monthRange();
+  // Performance : objectif du mois, totaux, dernière vente
+  let perf='';
+  if(v){
+    const mo=commissionData(v,m.from,m.to), all=commissionData(v);
+    const goal=+v.goal||3000000, pct=Math.min(100,Math.round(mo.total/goal*100));
+    const last=all.rows.length?all.rows[all.rows.length-1].date:'—';
+    perf='<div class="card" style="margin:0 0 12px"><h3 style="margin:0 0 6px">Performance</h3>'
+      +'<div class="muted sm">Objectif du mois : '+fmt(goal)+' · atteint à '+pct+' %</div>'
+      +'<div style="height:8px;border-radius:6px;background:#2a1f18;overflow:hidden;margin:6px 0 10px"><div style="height:100%;width:'+pct+'%;background:#d9a68a"></div></div>'
+      +'<div class="kpis k3"><div class="kpi"><small>Ce mois</small><b>'+fmt(mo.total)+'</b></div><div class="kpi"><small>Total</small><b>'+fmt(all.total)+'</b></div><div class="kpi"><small>Commissions</small><b>'+fmt(all.commission)+'</b></div></div>'
+      +'<p class="muted sm" style="margin:8px 0 0">'+all.rows.length+' vente(s) au total · dernière le '+esc(last)+'</p></div>';
+  }
+  const emailField=field('vem','Courriel de connexion'+(!v?' *':''),v?(v.email||''):'','type="email" inputmode="email" autocapitalize="off"'+(hasAcc?' disabled':''));
+  const accTxt=hasAcc
+    ?'<p class="muted sm">Compte de connexion lié. Le vendeur se connecte sur connexion.html.</p>'
+    :'<p class="muted sm">'+(v?'Pas encore de compte. Ajoute un courriel pour le créer.':'Un courriel est envoyé au vendeur pour choisir son mot de passe.')+'</p>';
+  const actBox=hasAcc?'<label class="row" style="gap:10px;align-items:center;margin:14px 0"><input type="checkbox" id="vact" '+(v.active===false?'':'checked')+' style="width:auto;min-height:0"> Compte actif (peut se connecter)</label>':'';
+  const resend=hasAcc?'<button class="btn block" id="vresend" style="margin-top:8px">✉️ Renvoyer le courriel d’accès</button>':'';
+  sheet(v?'Vendeur : '+v.name:'Nouveau vendeur',
+    perf+field('vname','Nom du vendeur',v?v.name:'')
+    +emailField+accTxt
     +'<label for="vstore">Magasin</label><select id="vstore">'+storeOptions(v?v.storeId:'')+'</select>'
-    +field('vrate','Part du vendeur (% du prix de vente)',v&&v.rate!=null?v.rate:12.5,'type="number" inputmode="decimal" min="0" max="100" step="0.5"'),
-    '<button class="btn primary block" id="vsave">✅ Enregistrer</button>'+(v?'<button class="btn danger block" id="vdel" style="margin-top:8px">🗑 Supprimer le vendeur</button>':''),
+    +field('vrate','Commission du vendeur (% du prix de vente)',v&&v.rate!=null?v.rate:10,'type="number" inputmode="decimal" min="0" max="100" step="0.5"')
+    +field('vgoal','Objectif mensuel (COP)',v&&v.goal?v.goal:3000000,'type="number" inputmode="numeric" min="0" step="100000"')
+    +actBox,
+    '<button class="btn primary block" id="vsave">✅ Enregistrer</button>'+resend+(v?'<button class="btn danger block" id="vdel" style="margin-top:8px">🗑 Supprimer le vendeur</button>':''),
     (el,close)=>{
-      el.querySelector('#vsave').onclick=()=>{
+      const rs=el.querySelector('#vresend');
+      if(rs) rs.onclick=async()=>{
+        if(!PUB.ok||!PUB.auth) return info('Connexion à la boutique impossible pour le moment.');
+        try{await PUB.auth.sendPasswordResetEmail(v.email);toast('Courriel envoyé à '+v.email)}
+        catch(e){info('Envoi impossible : '+(e.message||e))}
+      };
+      el.querySelector('#vsave').onclick=async()=>{
         if(!guard())return;
-        const name=val(el,'vname').trim(), storeId=val(el,'vstore'), rate=+val(el,'vrate');
+        const name=val(el,'vname').trim(), storeId=val(el,'vstore'), rate=+val(el,'vrate'), goal=+val(el,'vgoal')||0;
+        const em=(hasAcc?'':(val(el,'vem')||'')).trim().toLowerCase();
         if(!name)return info('Donne un nom au vendeur.');
         if(!storeOf(storeId))return info('Choisis un magasin.');
-        if(!(rate>=0&&rate<=100))return info('La part doit être entre 0 et 100.');
-        const d={name,storeId,rate};
-        if(v) updDoc('sellers',v.id,d); else setDoc('sellers',nid('SLR'),{...d,createdAt:Date.now()});
-        close(); toast('Vendeur enregistré');
+        if(!(rate>=0&&rate<=100))return info('La commission doit être entre 0 et 100.');
+        if(!v&&!em)return info('Le courriel est obligatoire : c’est là que le vendeur choisit son mot de passe.');
+        const d={name,storeId,rate,goal};
+        if(!hasAcc&&em){
+          if(S.sellers.some(x=>x.id!==(v&&v.id)&&!x.deleted&&String(x.email||'').toLowerCase()===em))return info('Ce courriel est déjà utilisé par un autre vendeur.');
+          const btn=el.querySelector('#vsave');btn.disabled=true;btn.textContent='Création du compte…';
+          try{
+            const uid=await createSellerAccount(em,name,rate,goal);
+            const extra={email:em,authUid:uid,active:true};
+            if(v) updDoc('sellers',v.id,{...d,...extra}); else setDoc('sellers',nid('SLR'),{...d,...extra,createdAt:Date.now()});
+            close();toast(name+' : compte créé · un courriel a été envoyé à '+em);
+          }catch(e){btn.disabled=false;btn.textContent='✅ Enregistrer';info('Création impossible : '+(e.message||e))}
+          return;
+        }
+        const act=el.querySelector('#vact')?el.querySelector('#vact').checked:undefined;
+        if(act!==undefined)d.active=act;
+        updDoc('sellers',v.id,d);
+        if(hasAcc&&PUB.ok&&PUB.user){
+          const up={name,commissionPct:rate,goal};if(act!==undefined)up.active=act;
+          PUB.db.collection('sellers').doc(v.authUid).update(up).catch(e=>info('Statut non mis à jour en ligne : '+(e.message||e)));
+        }
+        close();toast('Vendeur enregistré');
       };
       const del=el.querySelector('#vdel');
       if(del) del.onclick=async()=>{
