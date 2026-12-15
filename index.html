@@ -1780,7 +1780,7 @@ function sellersOverview(){
   const rows=S.sellers.filter(v=>!v.deleted).map(v=>({v,d:commissionData(v,m.from,m.to)})).sort((a,b)=>b.d.commission-a.d.commission);
   const tot=rows.reduce((a,r)=>a+r.d.commission,0);
   const cards=rows.length?rows.map(({v,d})=>'<button type="button" data-commopen="'+esc(v.id)+'" style="display:block;width:100%;text-align:left;padding:16px;margin:0 0 12px;border-radius:18px;border:1px solid rgba(214,160,130,.25);background:linear-gradient(180deg,#1f1611,#130e0b);color:inherit">'
-    +'<div class="row" style="justify-content:space-between;align-items:flex-start"><div style="min-width:0"><b style="font-size:17px">'+esc(v.name)+'</b><div class="muted sm" style="margin-top:2px">Part : '+(+v.rate||0)+' % du prix · '+d.rows.length+' vente(s) ce mois</div></div>'
+    +'<div class="row" style="justify-content:space-between;align-items:flex-start"><div style="min-width:0"><b style="font-size:17px">'+esc(v.name)+'</b><div class="muted sm" style="margin-top:2px">Part : '+(+v.rate||0)+' % du prix · '+d.rows.length+' vente(s) ce mois · dont encaissé '+fmt(d.encaisse||0)+'</div></div>'
     +'<div style="text-align:right;flex:none"><div class="muted sm">Commission</div><b style="font-size:20px;color:#f6dccb">'+fmt(d.commission)+'</b></div></div>'
     +'<div class="muted sm" style="margin-top:8px">Ventes '+fmt(d.total)+' · bénéfice '+fmt(d.profit)+' · tape pour le détail →</div></button>').join('')
     :'<div class="empty">Aucun vendeur pour le moment. Ajoute un vendeur ci-dessous.</div>';
@@ -2118,8 +2118,9 @@ function commissionData(v,from,to){
   const lines=rows.map(s=>{
     const total=+s.total||0, c=cost(s);
     const rate=diamondIds.has(s.id)?Math.max(+v.rate||0,12.5):(+v.rate||0);
+    const full=splitSale(total,c,rate,sellerStorePct(v),total);
     const r=splitSale(total,c,rate,sellerStorePct(v),PM[s.id]||0);
-    return {date:s.date,invoice:s.invoice||s.id,product:s.productName||'',qty:+s.qty||0,total,cost:c,profit:r.profit,base:total,rest:r.rest,commission:r.seller,store:r.store,treasury:r.treasury};
+    return {date:s.date,invoice:s.invoice||s.id,product:s.productName||'',qty:+s.qty||0,total,cost:c,profit:full.profit,base:total,rest:full.rest,commission:full.seller,encaisse:r.seller,store:full.store,treasury:full.treasury};
   });
   const sum=f=>lines.reduce((a,r)=>a+r[f],0);
   // Paliers appliqués mois par mois (un mois = une prime maximum)
@@ -2127,7 +2128,7 @@ function commissionData(v,from,to){
   lines.forEach(l=>{const k=String(l.date).slice(0,7);byMonth[k]=(byMonth[k]||0)+(+l.total||0)});
   const months=Object.keys(byMonth).sort().map(k=>({month:k,total:byMonth[k],bonus:bonusOf(byMonth[k])}));
   const bonus=months.reduce((a,m)=>a+m.bonus,0);
-  return {rows:lines,total:sum('total'),cost:sum('cost'),profit:sum('profit'),base:sum('base'),commission:r2(sum('commission')),store:r2(sum('store')),treasury:r2(sum('treasury')),bonus,months,grand:r2(sum('commission')+bonus)};
+  return {rows:lines,total:sum('total'),cost:sum('cost'),profit:sum('profit'),base:sum('base'),commission:r2(sum('commission')),encaisse:r2(sum('encaisse')),store:r2(sum('store')),treasury:r2(sum('treasury')),bonus,months,grand:r2(sum('commission')+bonus)};
 }
 /* ================= NIVEAUX : 6 paliers « Collection Prestige » ================= */
 const RANKS = [
