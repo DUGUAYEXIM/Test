@@ -405,7 +405,7 @@ async function desiredPrivate(){
   }
   for(const c of S.customers){
     if(c.deleted) continue;
-    customers[c.id]={name:c.name||'',phone:c.phone||''};
+    customers[c.id]={name:c.name||'',phone:c.phone||'',sellerUid:c.sellerUid||null};
     customerAccounts[c.id]={email:c.email||'',doc:c.doc||'',notes:c.notes||'',created:c.created||''};
   }
   return {products,productCosts,customers,customerAccounts,sellers};
@@ -2498,19 +2498,19 @@ async function acceptRequest(r,useProp,note){
       const d=String(r.newCustomer.phone||'').replace(/\D/g,'');
       const dup=d&&S.customers.find(c=>String(c.phone||'').replace(/\D/g,'')===d);
       if(dup)cid=dup.id;
-      else{cid=nid('CLI');setDoc('customers',cid,{name:r.newCustomer.name,phone:r.newCustomer.phone||'',createdAt:Date.now()})}
+      else{cid=nid('CLI');setDoc('customers',cid,{name:r.newCustomer.name,phone:r.newCustomer.phone||'',createdAt:Date.now(),sellerUid:r.sellerUid||null})}
     }
     // 1) décision dans la base partagée (si ça échoue, rien n'est écrit localement)
     const acceptedTotal=items.reduce((a,i)=>a+r2(i.qty*i.price),0);
     await PUB.db.collection('saleRequests').doc(r.id).update({status:'accepted',decidedAt:firebase.firestore.FieldValue.serverTimestamp(),decisionNote:note,acceptedTotal});
     // 2) ventes locales (le stock se met à jour automatiquement via calc())
     const seller=S.sellers.find(v=>v.authUid===r.sellerUid)||null;
-    const inv=nid('FAC'), now=Date.now(), kind=cid?'credit':'cash';
+    const inv=nid('FAC'), now=Date.now(), kind=(r.paymentMethod==='credit'||(!r.paymentMethod&&cid))?'credit':'cash';
     let T=0;
     for(const i of items){
       const sid=nid('VTE'), tl=r2(i.qty*i.price); T+=tl;
-      setDoc('sales',sid,{invoice:inv,date:today(),customerId:cid,productId:i.pid,productName:i.name,qty:i.qty,unitPrice:i.price,total:tl,kind,sellerId:seller?seller.id:null,sellerName:seller?seller.name:'',costCOP:r2(unitCostOf(i.p)*i.qty),createdAt:now,saleRequestId:r.id});
-      if(kind==='cash')setDoc('payments',nid('PAY'),{saleId:sid,customerId:null,amount:tl,date:today(),createdAt:now});
+      setDoc('sales',sid,{invoice:inv,date:today(),customerId:cid,productId:i.pid,productName:i.name,qty:i.qty,unitPrice:i.price,total:tl,kind,sellerId:seller?seller.id:null,sellerName:seller?seller.name:'',costCOP:r2(unitCostOf(i.p)*i.qty),createdAt:now,saleRequestId:r.id,paymentMethod:r.paymentMethod||kind});
+      if(kind==='cash')setDoc('payments',nid('PAY'),{saleId:sid,customerId:null,amount:tl,date:today(),createdAt:now,method:r.paymentMethod||'cash'});
     }
     toast('Demande validée · '+fmt(T));
   }catch(e){toast('Validation impossible : '+(e.message||e))}

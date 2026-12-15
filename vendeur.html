@@ -303,7 +303,7 @@ const FIREBASE_CONFIG = {
 const TX = {
   fr:{
     tHome:'Accueil', tStock:'Inventaire', tSell:'Vendre', tClients:'Clients', tReqs:'Demandes',
-    title:{home:'Mon espace',stock:'Inventaire',sell:'Nouvelle vente',reqs:'Mes demandes',clients:'Clients',prod:'Article'},
+    title:{home:'Mon espace',stock:'Inventaire',sell:'Nouvelle vente',reqs:'Mes demandes',clients:'Clients',prod:'Article',profile:'Mon profil'},
     cardRole:'Vendeur', cardNum:'N° vendeur', live:'Actif', comm:'Commission', hi:'Bonjour',
     lvlTo:'Prochain niveau', lvlMax:'Niveau maximum', xp:'XP',
     goalL:'Objectif du mois', goalDone:'Objectif atteint 🎉', goalLeft:'Reste {x}',
@@ -357,7 +357,7 @@ const TX = {
   },
   es:{
     tHome:'Inicio', tStock:'Inventario', tSell:'Vender', tClients:'Clientes', tReqs:'Pedidos',
-    title:{home:'Mi panel',stock:'Inventario',sell:'Nueva venta',reqs:'Mis pedidos',clients:'Clientes',prod:'Artículo'},
+    title:{home:'Mi panel',stock:'Inventario',sell:'Nueva venta',reqs:'Mis pedidos',clients:'Clientes',prod:'Artículo',profile:'Mi perfil'},
     cardRole:'Vendedor', cardNum:'N.º de vendedor', live:'Activo', comm:'Comisión', hi:'Hola',
     lvlTo:'Siguiente nivel', lvlMax:'Nivel máximo', xp:'XP',
     goalL:'Meta del mes', goalDone:'¡Meta alcanzada! 🎉', goalLeft:'Faltan {x}',
@@ -525,15 +525,79 @@ async function onUser(u){
 }
 $('#out').onclick = ()=>auth.signOut().then(()=>location.replace('connexion.html'));
 
+
+/* ================= PRIMES, PAIEMENT, PROFIL ================= */
+let prof={}, pPhoto=null;
+function ladderHTML(total){
+  const fr=LANG==='fr';
+  const tiers=[...BONUS_TIERS].sort((a,b)=>a[0]-b[0]);
+  const next=tiers.find(([min])=>total<min);
+  const rows=tiers.map(([min,amt])=>{
+    const ok=total>=min, isNext=!!next&&next[0]===min;
+    const mark=ok?'✅':(isNext?'🎯':'🔒');
+    return `<div style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);opacity:${ok||isNext?1:.5}"><span>${mark} ${cop(min)}</span><b>+${cop(amt)}</b></div>`;
+  }).join('');
+  const hint=next
+    ?(fr?`Plus que ${cop(next[0]-total)} pour le palier suivant`:`Faltan ${cop(next[0]-total)} para el siguiente nivel`)
+    :(fr?'Palier maximum atteint 🎉':'Nivel máximo alcanzado 🎉');
+  return `<div style="border:1px solid var(--line);border-radius:18px;padding:16px;margin:0 0 12px;background:#1a1310">`
+    +`<div style="font-weight:700;margin-bottom:4px">${fr?'Primes du mois':'Primas del mes'}</div>`
+    +`<div class="muted sm" style="margin-bottom:6px">${hint}</div>${rows}`
+    +`<div class="muted sm" style="margin-top:8px">${fr?'Prime actuelle':'Prima actual'} : <b>${cop(bonusOf(total))}</b></div></div>`;
+}
+function payBlock(){
+  const p=wiz.pay||'cash', fr=LANG==='fr';
+  const opts=[['cash','💵 '+(fr?'Espèces':'Efectivo')],['bancolombia','🏦 Bancolombia'],['nequi','📱 Nequi'],['qr','🔳 QR'],['credit','🧾 '+(fr?'À crédit':'A crédito')]];
+  const note=['bancolombia','nequi','qr'].includes(p)
+    ?`<p class="hint">${fr?'Coordonnées de paiement bientôt disponibles.':'Datos de pago disponibles pronto.'}</p>`
+    :(p==='credit'?`<p class="hint">${fr?'Le crédit demande un client enregistré.':'El crédito requiere un cliente registrado.'}</p>`:'');
+  return `<div class="v-sec">${fr?'Mode de paiement':'Forma de pago'}</div>`
+    +`<div class="seg" style="grid-template-columns:1fr 1fr">${opts.map(([k,l])=>`<button data-payb="${k}" class="${p===k?'on':''}">${l}</button>`).join('')}</div>${note}`;
+}
+async function shrinkPhoto(file){
+  const img=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=r.result};r.onerror=rej;r.readAsDataURL(file)});
+  const S=160,c=document.createElement('canvas');c.width=S;c.height=S;
+  const m=Math.min(img.width,img.height),sx=(img.width-m)/2,sy=(img.height-m)/2;
+  c.getContext('2d').drawImage(img,sx,sy,m,m,0,0,S,S);
+  return c.toDataURL('image/jpeg',0.82);
+}
+function viewProfile(){
+  const fr=LANG==='fr', photo=pPhoto||prof.photo||'';
+  const av=photo
+    ?`<img src="${photo}" alt="" style="width:110px;height:110px;border-radius:50%;object-fit:cover;border:2px solid #d9a68a">`
+    :`<div style="width:110px;height:110px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800;color:#17130a;background:linear-gradient(135deg,#f6dccb,#9c6a50)">${esc(initials(me.name))}</div>`;
+  return `<div style="text-align:center;margin:10px 0 18px">${av}<div style="margin-top:10px"><label class="btn" style="display:inline-block;cursor:pointer">📷 ${fr?'Changer la photo':'Cambiar la foto'}<input id="pfile" type="file" accept="image/*" hidden></label></div></div>`
+    +`<label class="v-lbl">${fr?'Nom':'Nombre'}</label><input class="field" value="${esc(me.name)}" disabled>`
+    +`<label class="v-lbl" for="pphone">${fr?'Téléphone':'Teléfono'}</label><input class="field" id="pphone" type="tel" inputmode="tel" autocomplete="off" value="${esc(prof.phone||'')}">`
+    +`<p class="hint">${fr?'Le nom et la commission sont gérés par le propriétaire de la boutique.':'El nombre y la comisión los gestiona el propietario de la tienda.'}</p>`
+    +`<button class="btn primary block" id="psave" style="margin-top:12px">${fr?'Enregistrer mon profil':'Guardar mi perfil'}</button>`;
+}
+document.addEventListener('change',async e=>{
+  if(!e.target||e.target.id!=='pfile'||!e.target.files||!e.target.files[0])return;
+  try{ pPhoto=await shrinkPhoto(e.target.files[0]); render(false); }
+  catch(x){ toast(LANG==='fr'?'Photo impossible à lire':'No se pudo leer la foto'); }
+});
+document.addEventListener('click',async e=>{
+  const b=e.target.closest&&e.target.closest('#psave'); if(!b)return;
+  const phone=(($('#pphone')||{}).value||'').trim();
+  b.disabled=true;
+  try{
+    await db.collection('sellerProfiles').doc(me.uid).set({phone,photo:pPhoto||prof.photo||'',updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+    pPhoto=null; toast(LANG==='fr'?'Profil enregistré':'Perfil guardado');
+  }catch(x){ toast((LANG==='fr'?'Enregistrement impossible : ':'No se pudo guardar : ')+(x.message||x)); }
+  finally{ b.disabled=false; }
+});
+
 /* ================= DONNÉES EN DIRECT ================= */
 function start(){
+  unsubs.push(db.collection('sellerProfiles').doc(me.uid).onSnapshot(s=>{prof=s.data()||{};if(route.p==='profile')render(false)}));
   unsubs.push(db.collection('products').onSnapshot(s=>{
     products=s.docs.map(d=>({id:d.id,...d.data()})).filter(p=>p.visible!==false&&!p.archived&&!p.deleted)
       .sort((a,b)=>String(a.name).localeCompare(String(b.name),LOC()));
     Object.keys(cart).forEach(id=>{const p=products.find(x=>x.id===id); if(!p||(+p.stock||0)<=0) delete cart[id]; else if(cart[id]>(+p.stock||0)) cart[id]=+p.stock;});
     render(false);
   }));
-  unsubs.push(db.collection('customers').onSnapshot(s=>{
+  unsubs.push(db.collection('customers').where('sellerUid','==',me.uid).onSnapshot(s=>{
     customers=s.docs.map(d=>({id:d.id,...d.data()})).filter(c=>!c.deleted).sort((a,b)=>String(a.name).localeCompare(String(b.name),LOC()));
     render(false);
   }));
@@ -664,7 +728,7 @@ function render(rebuildTools){
   header();
   if(rebuildTools) toolbar();
   const v=$('#view');
-  const views={home:viewHome,stock:viewStock,prod:viewProd,sell:viewSell,reqs:viewReqs,clients:viewClients};
+  const views={home:viewHome,stock:viewStock,prod:viewProd,sell:viewSell,reqs:viewReqs,clients:viewClients,profile:viewProfile};
   v.innerHTML=(views[route.p]||viewHome)();
   renderCart();
 }
@@ -710,6 +774,8 @@ function viewHome(){
       <div class="muted sm" style="margin-top:4px">${LANG==='fr'?'Prime du palier':'Prima del nivel'} : <b>${cop(bonusOf(s.monthTotal))}</b></div>
     </div>
   </div>
+  ${ladderHTML(s.monthTotal)}
+  <button class="btn block" data-tabgo="profile" style="margin:0 0 12px">👤 ${LANG==='fr'?'Mon profil':'Mi perfil'}</button>
   <div class="v-qa">
     <button class="v-qa-b" data-scan="home"><span>📷</span>${t('qa_scan')}</button>
     <button class="v-qa-b" data-tabgo="sell"><span>＋</span>${t('qa_sell')}</button>
@@ -780,7 +846,7 @@ function viewStep1(){
   return html;
 }
 function clientOK(){
-  if(wiz.mode==='cash') return true;
+  if(wiz.mode==='cash') return (wiz.pay||'cash')!=='credit';
   if(wiz.mode==='existing') return !!customers.find(c=>c.id===wiz.clientId);
   if(wiz.mode==='new') return !!wiz.draft.name.trim();
   return false;
@@ -816,7 +882,7 @@ function viewStep2(){
   }else{
     body = `<p class="hint">${t('pickClient')}</p>`;
   }
-  return `<div class="v-sec">${t('hCli')}</div>${seg}<div class="v-cbody">${body}</div>
+  return `${payBlock()}<div class="v-sec">${t('hCli')}</div>${seg}<div class="v-cbody">${body}</div>
     <div class="v-sec">${t('hNote')}</div>
     <textarea class="field" id="note" rows="3" placeholder="${esc(t('notePh'))}">${esc(wiz.note)}</textarea>`;
 }
@@ -934,6 +1000,7 @@ async function sendRequest(){
         components: isCombo(l.p) ? l.p.combo.map(x=>({id:x.id, qty:+x.qty||1, name:compName(x)})) : []
       })),
       customerId: cl.customerId, newCustomer: cl.newCustomer, status:'pending',
+      paymentMethod: wiz.pay||'cash',
       createdAt: firebase.firestore.FieldValue.serverTimestamp(),
       note: wiz.note.trim()
     });
@@ -1088,6 +1155,7 @@ document.addEventListener('click', e=>{
     }
     wiz.step=3; render(true); window.scrollTo({top:0}); return;
   }
+  if(d.payb){ wiz.pay=d.payb; render(false); return; }
   if(d.cmode!==undefined){ wiz.mode=d.cmode; wiz.clientId=null; if(d.cmode==='new') wiz.custQ=''; render(false); return; }
   if(d.cclear!==undefined){ wiz.clientId=null; render(false); return; }
   if(d.cid){ wiz.mode='existing'; wiz.clientId=d.cid; wiz.custQ=''; render(false); return; }

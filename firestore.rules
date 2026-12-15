@@ -3,66 +3,90 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Administrateur : le propriétaire (courriel ci-dessous) OU un compte listé dans admins/{uid}.
-    function isAdmin() {
-      return request.auth != null && (
-        request.auth.token.email == "jayduguay888@gmail.com" ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+    function signedIn() {
+      return request.auth != null;
     }
 
-    // Vendeur actif : compte présent dans sellers/{uid} avec active == true.
-    function isActiveSeller() {
-      return request.auth != null
+    function isOwner() {
+      return signedIn() && request.auth.token.email == "jayduguay888@gmail.com";
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && (isOwner() || exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isSeller() {
+      return signedIn()
         && exists(/databases/$(database)/documents/sellers/$(request.auth.uid))
         && get(/databases/$(database)/documents/sellers/$(request.auth.uid)).data.active == true;
     }
 
-    // Boutique publique : tout le monde lit les produits publiés, seul l'admin écrit.
+    // Boutique publique
     match /publicProducts/{productId} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    // Liste des admins : chacun peut lire seulement sa propre entrée, personne ne l'écrit depuis l'app.
     match /admins/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+      allow read: if signedIn() && request.auth.uid == uid;
       allow write: if false;
     }
 
-    // Fiches vendeurs : le vendeur lit la sienne, l'admin gère tout.
+    // Fiches vendeurs : le vendeur lit la sienne, seul l'admin modifie (nom, commission, statut)
     match /sellers/{uid} {
-      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow write: if isAdmin();
     }
 
-    // Produits et clients synchronisés pour l'espace vendeur (lecture seule pour les vendeurs actifs).
-    match /products/{productId} {
-      allow read: if isAdmin() || isActiveSeller();
-      allow write: if isAdmin();
+    // Profil vendeur (photo, téléphone) : le vendeur modifie le sien, l'admin peut lire
+    match /sellerProfiles/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if signedIn() && request.auth.uid == uid && isSeller()
+        && request.resource.data.keys().hasOnly(['phone', 'photo', 'updatedAt']);
+      allow delete: if isAdmin();
     }
-    match /customers/{customerId} {
-      allow read: if isAdmin() || isActiveSeller();
+
+    match /products/{id} {
+      allow read: if isSeller() || isAdmin();
       allow write: if isAdmin();
     }
 
-    // Données sensibles : coûts et comptes clients, admin seulement.
-    match /productCosts/{productId} {
+    match /productCosts/{id} {
       allow read, write: if isAdmin();
     }
-    match /customerAccounts/{customerId} {
+
+    // Clients : chaque vendeur ne voit que les clients qu'il a créés (sellerUid)
+    match /customers/{id} {
+      allow read: if isAdmin()
+        || (isSeller() && resource.data.sellerUid == request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    match /customerAccounts/{id} {
       allow read, write: if isAdmin();
     }
 
-    // Demandes de vente : le vendeur crée les siennes (statut en attente) et voit les siennes ; l'admin valide.
-    match /saleRequests/{requestId} {
-      allow read: if isAdmin() || (request.auth != null && resource.data.sellerUid == request.auth.uid);
-      allow create: if isActiveSeller()
-                    && request.resource.data.sellerUid == request.auth.uid
-                    && request.resource.data.status == 'pending';
+    // Demandes de vente : le vendeur crée les siennes (avec mode de paiement)
+    match /saleRequests/{id} {
+      allow read: if isAdmin()
+        || (isSeller() && resource.data.sellerUid == request.auth.uid);
+      allow create: if isSeller()
+        && request.resource.data.sellerUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(
+             ['sellerUid', 'sellerName', 'items', 'customerId', 'newCustomer', 'status', 'createdAt', 'note', 'paymentMethod']);
       allow update, delete: if isAdmin();
     }
 
-    // Tout le reste (clients, crédits, ventes, paiements) n'est PAS dans Firebase : accès refusé.
+    match /sales/{id} {
+      allow read: if isAdmin()
+        || (isSeller() && resource.data.sellerUid == request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    match /saleCosts/{id} {
+      allow read, write: if isAdmin();
+    }
   }
 }
