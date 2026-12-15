@@ -791,21 +791,33 @@ function pCredits(k){
  const total=d.reduce((a,x)=>a+x.total,0);
  if(!d.length) return '<div class="card" style="text-align:center;padding:34px 18px"><div style="font-size:48px">🎉</div><h2 style="margin:10px 0 6px">Personne ne te doit rien</h2><p class="muted" style="margin:0">Tous les achats à crédit sont payés.</p></div>';
  const head='<div class="card" style="text-align:center;padding:22px 18px"><div class="muted sm" style="font-weight:700;letter-spacing:.12em;text-transform:uppercase">Argent à recevoir</div><div style="font-family:var(--serif);font-size:36px;color:var(--rose);margin:8px 0 4px">'+fmt(total)+'</div><div class="muted sm">'+d.length+' client(s) doivent encore payer</div></div>';
- const cards=d.map(x=>{
-   const oldest=x.sales.map(s=>s.date).sort()[0];
-   const days=Math.floor((Date.now()-new Date(oldest))/864e5);
-   const when=days<=0?'acheté aujourd’hui':days===1?'acheté il y a 1 jour':'acheté il y a '+days+' jours';
-   return '<div class="card" style="padding:18px">'
-    +'<div class="row" style="align-items:flex-start;gap:12px">'
-    +'<div style="flex:1;min-width:0"><div style="font-size:18px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(cust(x.id)?.name||'Client comptant')+'</div><div class="muted sm" style="margin-top:2px">'+when+'</div>'+(days>30?'<span class="pill bad" style="margin-top:6px">En retard</span>':'')+'</div>'
-    +'<div style="text-align:right;flex:none"><div class="muted sm">Il doit</div><div style="font-size:21px;font-weight:800;color:var(--rose)">'+fmt(x.total)+'</div></div>'
-    +'</div>'
-    +'<div class="row" style="margin-top:16px;gap:10px">'
-    +'<button class="btn primary" data-act="pay" data-id="'+esc(x.id)+'" style="min-height:54px;font-size:16px">💰 Encaisser</button>'
-    +'<button class="btn" data-act="cust" data-id="'+esc(x.id)+'" style="min-height:54px;font-size:16px">Voir la fiche</button>'
-    +'</div></div>';
- }).join('');
- return head+cards;
+ const rowS='display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px';
+  const cards=d.map(x=>{
+    // Compteur de retard : depuis le DERNIER paiement du client (il repart à zéro à chaque paiement)
+    const pays=S.payments.filter(p=>!p.voided&&p.customerId===x.id).sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.createdAt||0)-(a.createdAt||0));
+    const lastPay=pays.length?pays[0].date:null;
+    const ref=lastPay||x.sales.map(s=>s.date).sort()[0];
+    const days=Math.max(0,Math.floor((Date.now()-new Date(ref+'T12:00:00'))/864e5));
+    const when=lastPay
+      ?(days===0?'Dernier paiement aujourd’hui':days===1?'Dernier paiement il y a 1 jour':'Dernier paiement il y a '+days+' jours')
+      :(days===0?'Acheté aujourd’hui · aucun paiement':'Aucun paiement · acheté il y a '+days+' jours');
+    const payRows=pays.length?pays.map(p=>{const sale=S.sales.find(s=>s.id===p.saleId);return '<div style="'+rowS+'"><span>'+esc(p.date)+' · '+esc(sale?sale.productName:'Paiement')+'</span><b>'+fmt(p.amount)+'</b></div>'}).join(''):'<div class="muted sm" style="padding:6px 0">Aucun paiement pour l’instant.</div>';
+    const openRows=x.sales.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(s=>'<div style="'+rowS+'"><span>'+esc(s.date)+' · '+esc(s.productName)+' × '+s.qty+'</span><span>reste '+fmt(k.bal(s))+'</span></div>').join('');
+    return '<div class="card" style="padding:18px">'
+     +'<div class="row" style="align-items:flex-start;gap:12px">'
+     +'<div style="flex:1;min-width:0"><div style="font-size:18px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(cust(x.id)?.name||'Client comptant')+'</div><div class="muted sm" style="margin-top:2px">'+when+'</div>'+(days>30?'<span class="pill bad" style="margin-top:6px">En retard · '+days+' jours sans paiement</span>':'')+'</div>'
+     +'<div style="text-align:right;flex:none"><div class="muted sm">Il doit</div><div style="font-size:21px;font-weight:800;color:var(--rose)">'+fmt(x.total)+'</div></div>'
+     +'</div>'
+     +'<div class="row" style="margin-top:16px;gap:10px">'
+     +'<button class="btn primary" data-act="pay" data-id="'+esc(x.id)+'" style="min-height:54px;font-size:16px">💰 Encaisser</button>'
+     +'<button class="btn" data-act="cust" data-id="'+esc(x.id)+'" style="min-height:54px;font-size:16px">Voir la fiche</button>'
+     +'</div>'
+     +'<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700;padding:4px 0">Détail : paiements et achats</summary>'
+     +'<div class="muted sm" style="margin:10px 0 4px;text-transform:uppercase;letter-spacing:.06em">Paiements reçus ('+pays.length+')</div>'+payRows
+     +'<div class="muted sm" style="margin:14px 0 4px;text-transform:uppercase;letter-spacing:.06em">Achats à crédit</div>'+openRows
+     +'</details></div>';
+  }).join('');
+  return head+cards;
 }
 function pMore(){return `<button class="item" data-tab="reqs"><span style="font-size:24px">🔔</span><div class="grow"><div class="t">Demandes des vendeurs</div><div class="muted sm">${REQ.list.filter(r=>r.status==='pending').length} en attente</div></div>›</button><button class="item" data-tab="wallets"><span style="font-size:24px">👛</span><div class="grow"><div class="t">Mes comptes</div><div class="muted sm">Nequi, Bancolombia, cash : solde, entrées et dépenses</div></div>›</button><button class="item" data-tab="history"><span style="font-size:24px">🧾</span><div class="grow"><div class="t">Historique des ventes</div><div class="muted sm">Voir et annuler une vente</div></div>›</button><button class="item" data-tab="clients"><span style="font-size:24px">👥</span><div class="grow"><div class="t">Clients</div><div class="muted sm">${S.customers.length} client(s)</div></div>›</button>
 <button class="item" data-tab="sellers"><span style="font-size:24px">🧑‍💼</span><div class="grow"><div class="t">Vendeurs</div><div class="muted sm">${S.sellers.length} vendeur(s)</div></div>›</button>
