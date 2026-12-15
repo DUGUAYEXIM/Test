@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -14,7 +14,10 @@
     background:radial-gradient(900px 560px at 50% -12%,#2c1f16 0%,#0a0908 62%) fixed,var(--bg);
     display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px 18px calc(24px + env(safe-area-inset-bottom,0px))}
   [hidden]{display:none!important}
-  .box{width:100%;max-width:392px;text-align:center}
+  .box{width:100%;max-width:392px;text-align:center;position:relative}
+  .lang{position:absolute;top:-4px;right:-4px;display:flex;gap:4px;background:#130e0b;border:1px solid var(--line2);border-radius:999px;padding:3px}
+  .lang button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:700;letter-spacing:.06em;min-height:36px;min-width:44px;border-radius:999px;cursor:pointer}
+  .lang button[aria-pressed="true"]{background:var(--shine);color:#17130a}
   .logo{width:min(220px,62%);height:auto;display:block;margin:0 auto 6px}
   .logo-fallback{font-family:Georgia,serif;letter-spacing:.3em;color:var(--rose);font-size:14px;margin:0 0 6px}
   .title{font-size:24px;font-weight:700;margin:14px 0 4px}
@@ -41,21 +44,25 @@
 </head>
 <body>
 <main class="box">
-  <img class="logo" src="logo-wordmark.png" alt="Arenita Stars" onerror="this.replaceWith(Object.assign(document.createElement('p'),{className:'logo-fallback',textContent:'ARENITA STARS'}))">
-  <h1 class="title">Connexion</h1>
-  <p class="sub">Espace administration et vendeurs</p>
+  <div class="lang" role="group" aria-label="Idioma / Idioma">
+    <button type="button" id="lfr" aria-pressed="false">FR</button>
+    <button type="button" id="les" aria-pressed="false">ES</button>
+  </div>
+  <img class="logo" src="logo-wordmark.png" data-i18n-alt="brand" alt="Arenita Stars" onerror="this.replaceWith(Object.assign(document.createElement('p'),{className:'logo-fallback',textContent:'ARENITA STARS'}))">
+  <h1 class="title" data-i18n="title"></h1>
+  <p class="sub" data-i18n="sub"></p>
 
   <form class="card" id="form" novalidate>
-    <label for="em">Courriel</label>
+    <label for="em" data-i18n="email"></label>
     <input id="em" type="email" name="username" autocomplete="username" inputmode="email" autocapitalize="off" required>
-    <label for="pw">Mot de passe</label>
+    <label for="pw" data-i18n="password"></label>
     <input id="pw" type="password" name="password" autocomplete="current-password" required>
-    <button class="primary" id="go" type="submit">Se connecter</button>
+    <button class="primary" id="go" type="submit" data-i18n="go"></button>
   </form>
 
-  <div class="links"><button type="button" id="reset">Mot de passe oublié ?</button></div>
+  <div class="links"><button type="button" id="reset" data-i18n="forgot"></button></div>
   <div id="msg"></div>
-  <p class="foot">Tu restes connecté sur cet appareil.</p>
+  <p class="foot" data-i18n="foot"></p>
 </main>
 
 <script>
@@ -69,8 +76,86 @@
     messagingSenderId: "88200319491",
     appId: "1:88200319491:web:4627dc1bb549c04e7b3436"
   };
+
+  const T = {
+    fr: {
+      brand: 'Arenita Stars',
+      title: 'Connexion',
+      sub: 'Espace administration et vendeurs',
+      email: 'Courriel',
+      password: 'Mot de passe',
+      go: 'Se connecter',
+      going: 'Connexion…',
+      forgot: 'Mot de passe oublié ?',
+      foot: 'Tu restes connecté sur cet appareil.',
+      err_server: 'Connexion au serveur impossible. Vérifie ta connexion Internet.',
+      opening: 'Ouverture de ton espace…',
+      noaccess: 'Ce compte n’a pas d’accès. Demande à l’administrateur.',
+      verify: 'Impossible de vérifier ton compte. Réessaie.',
+      need_creds: 'Entre ton courriel et ton mot de passe.',
+      invalid_email: 'Ce courriel n’est pas valide.',
+      network: 'Pas de connexion Internet.',
+      too_many: 'Trop de tentatives. Réessaie dans quelques minutes.',
+      bad_creds: 'Courriel ou mot de passe incorrect.',
+      reset_need: 'Écris ton courriel, puis touche « Mot de passe oublié ».',
+      reset_sent: em => 'Un lien de réinitialisation a été envoyé à ' + em + '.',
+      reset_fail: 'Impossible d’envoyer le lien. Vérifie le courriel.'
+    },
+    es: {
+      brand: 'Arenita Stars',
+      title: 'Iniciar sesión',
+      sub: 'Espacio de administración y vendedores',
+      email: 'Correo electrónico',
+      password: 'Contraseña',
+      go: 'Iniciar sesión',
+      going: 'Iniciando sesión…',
+      forgot: '¿Olvidaste tu contraseña?',
+      foot: 'Permaneces conectado en este dispositivo.',
+      err_server: 'No se pudo conectar con el servidor. Revisa tu conexión a Internet.',
+      opening: 'Abriendo tu espacio…',
+      noaccess: 'Esta cuenta no tiene acceso. Pide acceso al administrador.',
+      verify: 'No se pudo verificar tu cuenta. Inténtalo de nuevo.',
+      need_creds: 'Escribe tu correo y tu contraseña.',
+      invalid_email: 'Este correo no es válido.',
+      network: 'Sin conexión a Internet.',
+      too_many: 'Demasiados intentos. Inténtalo de nuevo en unos minutos.',
+      bad_creds: 'Correo o contraseña incorrectos.',
+      reset_need: 'Escribe tu correo y luego pulsa «¿Olvidaste tu contraseña?».',
+      reset_sent: em => 'Se envió un enlace para restablecer la contraseña a ' + em + '.',
+      reset_fail: 'No se pudo enviar el enlace. Revisa el correo.'
+    }
+  };
+
   const $ = s => document.querySelector(s);
-  const msg = (t, kind) => { $('#msg').innerHTML = t ? `<div class="msg ${kind}"></div>` : ''; if(t) $('#msg .msg').textContent = t; };
+  let lang = 'es';
+  try{
+    const saved = localStorage.getItem('arenita-lang');
+    if(saved === 'fr' || saved === 'es') lang = saved;
+    else lang = (navigator.language || '').toLowerCase().startsWith('fr') ? 'fr' : 'es';
+  }catch(e){
+    lang = (navigator.language || '').toLowerCase().startsWith('fr') ? 'fr' : 'es';
+  }
+
+  let lastMsg = null; // {key|text, kind} pour retraduire le message affiché
+
+  const msg = (key, kind, arg) => {
+    lastMsg = key ? {key, kind, arg} : null;
+    const text = key ? (typeof T[lang][key] === 'function' ? T[lang][key](arg) : T[lang][key]) : '';
+    $('#msg').innerHTML = text ? `<div class="msg ${kind}"></div>` : '';
+    if(text) $('#msg .msg').textContent = text;
+  };
+
+  function applyLang(l){
+    lang = l;
+    try{ localStorage.setItem('arenita-lang', l); }catch(e){}
+    document.documentElement.lang = l;
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = T[l][el.dataset.i18n]; });
+    document.querySelectorAll('[data-i18n-alt]').forEach(el => { el.alt = T[l].brand; });
+    $('#lfr').setAttribute('aria-pressed', String(l === 'fr'));
+    $('#les').setAttribute('aria-pressed', String(l === 'es'));
+    if(!$('#go').disabled) $('#go').textContent = T[l].go;
+    if(lastMsg) msg(lastMsg.key, lastMsg.kind, lastMsg.arg); else msg(null);
+  }
 
   let auth, db, routing = false;
   try{
@@ -79,13 +164,13 @@
     db = firebase.firestore();
     auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
   }catch(e){
-    msg('Connexion au serveur impossible. Vérifie ta connexion Internet.', 'err');
+    msg('err_server','err');
   }
 
   // Redirection selon le rôle : admin -> gestion, vendeur -> espace vendeur
   async function route(u){
     if(routing) return; routing = true;
-    msg('Ouverture de ton espace…', 'ok');
+    msg('opening','ok');
     try{
       const a = await db.collection('admins').doc(u.uid).get();
       if(a.exists){ location.replace('index.html'); return; }
@@ -93,10 +178,10 @@
       if(s.exists && s.data().active === true){ location.replace('vendeur.html'); return; }
       await auth.signOut();
       routing = false;
-      msg('Ce compte n’a pas d’accès. Demande à l’administrateur.', 'err');
+      msg('noaccess','err');
     }catch(e){
       routing = false;
-      msg('Impossible de vérifier ton compte. Réessaie.', 'err');
+      msg('verify','err');
     }
   }
 
@@ -108,30 +193,34 @@
     e.preventDefault();
     if(!auth) return;
     const em = $('#em').value.trim(), pw = $('#pw').value;
-    if(!em || !pw) return msg('Entre ton courriel et ton mot de passe.', 'err');
-    const b = $('#go'); b.disabled = true; b.innerHTML = '<span class="spin"></span>Connexion…';
-    msg('', '');
+    if(!em || !pw) return msg('need_creds','err');
+    const b = $('#go'); b.disabled = true; b.innerHTML = '<span class="spin"></span>' + T[lang].going;
+    msg(null);
     try{
       await auth.signInWithEmailAndPassword(em, pw);
     }catch(x){
       const codes = {
-        'auth/invalid-email': 'Ce courriel n’est pas valide.',
-        'auth/network-request-failed': 'Pas de connexion Internet.',
-        'auth/too-many-requests': 'Trop de tentatives. Réessaie dans quelques minutes.'
+        'auth/invalid-email': 'invalid_email',
+        'auth/network-request-failed': 'network',
+        'auth/too-many-requests': 'too_many'
       };
-      msg(codes[x.code] || 'Courriel ou mot de passe incorrect.', 'err');
+      msg(codes[x.code] || 'bad_creds','err');
     }finally{
-      b.disabled = false; b.textContent = 'Se connecter';
+      b.disabled = false; b.textContent = T[lang].go;
     }
   });
 
   $('#reset').onclick = async () => {
     if(!auth) return;
     const em = $('#em').value.trim();
-    if(!em) return msg('Écris ton courriel, puis touche « Mot de passe oublié ».', 'err');
-    try{ await auth.sendPasswordResetEmail(em); msg('Un lien de réinitialisation a été envoyé à ' + em + '.', 'ok'); }
-    catch(x){ msg('Impossible d’envoyer le lien. Vérifie le courriel.', 'err'); }
+    if(!em) return msg('reset_need','err');
+    try{ await auth.sendPasswordResetEmail(em); msg('reset_sent','ok',em); }
+    catch(x){ msg('reset_fail','err'); }
   };
+
+  $('#lfr').onclick = () => applyLang('fr');
+  $('#les').onclick = () => applyLang('es');
+  applyLang(lang);
 })();
 </script>
 </body>

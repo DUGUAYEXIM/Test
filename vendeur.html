@@ -479,18 +479,11 @@ function stats(){
   while(weeks.has(w)){ streak++; w-=7*864e5; }
   const xp=Math.round(acc.length*100+allTotal/10000);
   const goal=(me&&me.goal)||3000000;
-  // Palier Diamant : commission 12,5 % à partir de la première demande qui fait passer le total à 6 000 XP
-  const byTime=[...acc].sort((x,y)=>decidedMs(x)-decidedMs(y));
-  let cum=0, reachMs=null;
-  for(const r of byTime){ cum+=100+acceptedTotal(r)/10000; if(reachMs===null&&cum>=DIAMOND_XP) reachMs=decidedMs(r); }
-  const baseRate=me.rate||0, dRate=Math.max(baseRate,DIAMOND_COMM);
-  const rateFor=r=>(reachMs!==null&&decidedMs(r)>=reachMs)?dRate:baseRate;
-  const monthComm=monthAcc.reduce((a,r)=>a+acceptedTotal(r)*rateFor(r)/100,0);
-  const effRate=reachMs!==null?dRate:baseRate;
+  const baseRate=me.rate||0;
+  const monthComm=monthAcc.reduce((a,r)=>a+acceptedTotal(r)*baseRate/100,0);
+  const effRate=baseRate;
   return {acc,ref,monthAcc,monthTotal,allTotal,rate,streak,xp,goal,count:acc.length,monthComm,effRate};
 }
-const BONUS_TIERS=[[4000000,180000],[3000000,120000],[2000000,60000],[1000000,20000]];
-function bonusOf(total){for(const [min,amt] of BONUS_TIERS){if((+total||0)>=min)return amt}return 0}
 function levelOf(xp){ const th=[0,500,1500,3000,4500,6000], ico=['🌱','🥉','🥈','🥇','🪷','💎']; let i=0; for(let k=0;k<th.length;k++) if(xp>=th[k]) i=k; return {i,name:t('LEVELS')[i],ico:ico[i],min:th[i],next:th[i+1]}; }
 function achievements(s){
   const L={first:[s.count>=1,s.count,1],five:[s.count>=5,s.count,5],twenty:[s.count>=20,s.count,20],m1:[s.allTotal>=1e6,s.allTotal,1e6],m5:[s.allTotal>=5e6,s.allTotal,5e6],
@@ -538,23 +531,6 @@ $('#out').onclick = ()=>auth.signOut().then(()=>location.replace('connexion.html
 
 /* ================= PRIMES, PAIEMENT, PROFIL ================= */
 let prof={}, pPhoto=null;
-function ladderHTML(total){
-  const fr=LANG==='fr';
-  const tiers=[...BONUS_TIERS].sort((a,b)=>a[0]-b[0]);
-  const next=tiers.find(([min])=>total<min);
-  const rows=tiers.map(([min,amt])=>{
-    const ok=total>=min, isNext=!!next&&next[0]===min;
-    const mark=ok?'✅':(isNext?'🎯':'🔒');
-    return `<div style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);opacity:${ok||isNext?1:.5}"><span>${mark} ${cop(min)}</span><b>+${cop(amt)}</b></div>`;
-  }).join('');
-  const hint=next
-    ?(fr?`Plus que ${cop(next[0]-total)} pour le palier suivant`:`Faltan ${cop(next[0]-total)} para el siguiente nivel`)
-    :(fr?'Palier maximum atteint 🎉':'Nivel máximo alcanzado 🎉');
-  return `<div style="border:1px solid var(--line);border-radius:18px;padding:16px;margin:0 0 12px;background:#1a1310">`
-    +`<div style="font-weight:700;margin-bottom:4px">${fr?'Primes du mois':'Primas del mes'}</div>`
-    +`<div class="muted sm" style="margin-bottom:6px">${hint}</div>${rows}`
-    +`<div class="muted sm" style="margin-top:8px">${fr?'Prime actuelle':'Prima actual'} : <b>${cop(bonusOf(total))}</b></div></div>`;
-}
 function payBlock(){
   const p=wiz.pay||'cash', fr=LANG==='fr';
   const opts=[['cash','💵 '+(fr?'Espèces':'Efectivo')],['bancolombia','🏦 Bancolombia'],['nequi','📱 Nequi'],['qr','🔳 QR'],['credit','🧾 '+(fr?'À crédit':'A crédito')]];
@@ -584,7 +560,7 @@ function viewProfile(){
       <div class="muted sm">${lv.ico} ${esc(lv.name)} · ${num(s.xp)} ${t('xp')}</div>
       <div class="v-bar" style="margin:10px 0 4px"><i style="width:${pct}%"></i></div>
       <div class="muted sm">${nx?t('lvlTo')+' · '+num(nx)+' '+t('xp'):t('lvlMax')}</div></div>`
-    +levelPlaquesHTML(s.xp)+ladderHTML(s.monthTotal)+monthsHTML(s)
+    +levelPlaquesHTML(s.xp)+monthsHTML(s)
     +`<div style="font-weight:700;margin:16px 0 2px">${fr?'Succès':'Logros'}</div>${achs}`
     +`<div style="font-weight:700;margin:20px 0 10px">${fr?'Mon profil':'Mi perfil'}</div>`
     +`<div style="text-align:center;margin-bottom:12px"><label class="btn" style="display:inline-block;cursor:pointer">📷 ${fr?'Changer la photo':'Cambiar la foto'}<input id="pfile" type="file" accept="image/*" hidden></label></div>`
@@ -960,7 +936,7 @@ const PALETTES = {
 
     
 const EMB_CSS=".lvl-card{background:linear-gradient(180deg,#211916 0%,#140f0d 100%);border:1px solid rgba(235,208,176,.2);border-radius:22px;padding:16px 6px 14px;box-shadow:0 18px 40px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.05);margin:0 0 14px}\n.lvl-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;align-items:end}\n.badge-slot{display:flex;flex-direction:column;align-items:center;text-align:center;padding:6px 1px 4px;border-radius:14px;min-width:0}\n.badge-slot.is-current{background:radial-gradient(circle at 50% 40%,rgba(255,232,205,.14) 0%,transparent 72%)}\n.badge-svg-wrap,.badge-svg-box{width:100%;max-width:68px;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;position:relative}\n.badge-svg-wrap svg,.badge-svg-box svg{width:100%;height:100%;overflow:visible;display:block}\n.badge-name{font-family:Georgia,'Times New Roman',serif;font-size:10.5px;font-weight:700;letter-spacing:.03em;margin-top:5px;line-height:1.1;color:#efe2d5}\n.badge-xp{font-size:9px;margin-top:2px;color:#a69586;white-space:nowrap}\n.state-lock .badge-name{color:#6f635a}\n.state-lock .badge-xp{color:#564a41}\n.state-cur .badge-name{color:#fff;text-shadow:0 0 12px rgba(255,230,195,.6)}\n.state-cur .badge-xp{color:#ebd0b0}\n.anim-float{animation:floatSoft 3.6s ease-in-out infinite}\n.anim-aura{transform-origin:60px 60px;animation:pulseAura 3s ease-in-out infinite}\n.twinkle-1,.twinkle-2,.twinkle-3,.twinkle-4,.twinkle-a,.twinkle-b,.twinkle-c,.twinkle-d{transform-origin:center;animation:twinkle 2.6s ease-in-out infinite}\n.twinkle-2,.twinkle-b{animation-delay:.7s}.twinkle-3,.twinkle-c{animation-delay:1.3s}.twinkle-4,.twinkle-d{animation-delay:1.8s}\n@keyframes floatSoft{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}\n@keyframes pulseAura{0%,100%{opacity:.55;transform:scale(.96)}50%{opacity:1;transform:scale(1.04)}}\n@keyframes twinkle{0%,100%{opacity:.15;transform:scale(.75)}50%{opacity:1;transform:scale(1.15)}}\n.sc-rank-pill-svg{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-right:6px;flex:none}\n.sc-rank-pill-svg svg{width:100%;height:100%;overflow:visible;display:block}";
-const DIAMOND_XP=6000, DIAMOND_COMM=12.5;
+const DIAMOND_XP=6000;
 const RANK_THEMES=[{"bg": "linear-gradient(155deg, #2b211b 0%, #1a120e 100%)", "border": "rgba(223, 193, 166, 0.34)", "inner": "rgba(223, 193, 166, 0.14)", "glow": "rgba(223, 193, 166, 0.07)", "brand": "#e3c5aa", "pill": "linear-gradient(135deg, #f3e0ce 0%, #c7a78c 100%)", "pillText": "#1d130d"}, {"bg": "linear-gradient(155deg, #312018 0%, #1d120d 100%)", "border": "rgba(229, 156, 112, 0.38)", "inner": "rgba(229, 156, 112, 0.15)", "glow": "rgba(229, 156, 112, 0.08)", "brand": "#eab088", "pill": "linear-gradient(135deg, #f7c7aa 0%, #c67649 100%)", "pillText": "#211008"}, {"bg": "linear-gradient(155deg, #24262c 0%, #15161a 100%)", "border": "rgba(207, 218, 235, 0.36)", "inner": "rgba(207, 218, 235, 0.14)", "glow": "rgba(186, 206, 235, 0.08)", "brand": "#d8e1ee", "pill": "linear-gradient(135deg, #f6f9fd 0%, #acb8cc 100%)", "pillText": "#141821"}, {"bg": "linear-gradient(155deg, #332419 0%, #1e140e 100%)", "border": "rgba(236, 190, 140, 0.42)", "inner": "rgba(236, 190, 140, 0.16)", "glow": "rgba(240, 192, 122, 0.1)", "brand": "#f0c99e", "pill": "linear-gradient(135deg, #fae0c2 0%, #ce9869 100%)", "pillText": "#1d120a"}, {"bg": "linear-gradient(155deg, #282230 0%, #17131d 100%)", "border": "rgba(224, 208, 248, 0.42)", "inner": "rgba(224, 208, 248, 0.16)", "glow": "rgba(208, 186, 248, 0.11)", "brand": "#e6daf9", "pill": "linear-gradient(135deg, #fbf8ff 0%, #c1b2e0 100%)", "pillText": "#191324"}, {"bg": "linear-gradient(155deg, #1b2832 0%, #10171e 100%)", "border": "rgba(158, 232, 255, 0.45)", "inner": "rgba(158, 232, 255, 0.18)", "glow": "rgba(122, 218, 255, 0.12)", "brand": "#c2efff", "pill": "linear-gradient(135deg, #f3fcff 0%, #86d4f0 100%)", "pillText": "#0c1c26"}];
 function levelPlaquesHTML(xp){
   if(!document.getElementById('emb-css')){const st=document.createElement('style');st.id='emb-css';st.textContent=EMB_CSS;document.head.appendChild(st)}
@@ -973,9 +949,7 @@ function levelPlaquesHTML(xp){
   const foot=cur<RANKS.length-1
     ?(fr?`Niveau suivant : ${num(RANKS[cur+1].xp-xp)} XP restants`:`Siguiente nivel: faltan ${num(RANKS[cur+1].xp-xp)} XP`)
     :(fr?'Niveau maximum atteint 💎':'Nivel máximo alcanzado 💎');
-  const bonus=xp>=DIAMOND_XP
-    ?(fr?`<div style="margin-top:6px;color:#c2efff">💎 Commission Diamant : ${DIAMOND_COMM} % sur vos ventes</div>`:`<div style="margin-top:6px;color:#c2efff">💎 Comisión Diamante: ${DIAMOND_COMM} %</div>`)
-    :'';
+  const bonus='';
   return `<div style="font-weight:700;margin:0 0 8px 6px">${fr?'Mes niveaux':'Mis niveles'}</div>`
     +`<div class="lvl-card" style="border-color:${RANK_THEMES[cur].border};background:${RANK_THEMES[cur].bg}"><div class="lvl-row">${tiles}</div>`
     +`<div class="muted sm" style="text-align:center;margin-top:10px">${foot}</div>${bonus}</div>`;
@@ -993,17 +967,13 @@ function monthsHTML(s){
   if(!months.length) return head+`<div class="muted sm">${fr?'Pas encore de ventes validées.':'Aún no hay ventas validadas.'}</div>`;
   const cards=months.map(m=>{
     const [y,mo]=m.k.split('-'), label=MN[+mo-1]+' '+y;
-    const bonus=bonusOf(m.total), comm=m.total*rate/100, isCur=m.k===cur, hit=m.total>=goal;
-    const prizeLbl=bonus?(isCur?(fr?'Prime en cours':'Prima en curso'):(fr?'Prime gagnée':'Prima ganada')):(fr?'Pas de prime':'Sin prima');
-    const prize=bonus
-      ?'background:linear-gradient(135deg,#fff6bf,#f7c948 50%,#b8860b);color:#2a1a08;font-weight:800;box-shadow:0 0 14px rgba(255,205,70,.5)'
-      :'background:#120d0a;color:var(--muted)';
+    const comm=m.total*rate/100, isCur=m.k===cur, hit=m.total>=goal;
     return `<div style="border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:10px;background:#1a1310">`
       +`<div style="display:flex;justify-content:space-between;align-items:center"><b style="text-transform:capitalize">${esc(label)}</b>`
       +`<span class="muted sm">${isCur?(fr?'en cours':'en curso'):(hit?'🎯 '+(fr?'objectif':'objetivo'):'')}</span></div>`
       +`<div style="display:flex;justify-content:space-between;margin-top:8px;font-size:14px"><span class="muted">${fr?'Ventes':'Ventas'} (${m.count})</span><b>${cop(m.total)}</b></div>`
       +`<div style="display:flex;justify-content:space-between;margin-top:4px;font-size:14px"><span class="muted">${fr?'Commission':'Comisión'}</span><b>${cop(comm)}</b></div>`
-      +`<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding:9px 12px;border-radius:12px;${prize}"><span>🏅 ${prizeLbl}</span><b>${bonus?'+'+cop(bonus):cop(0)}</b></div></div>`;
+      +`</div>`;
   }).join('');
   return head+cards;
 }
@@ -1191,7 +1161,6 @@ function viewHome(){
       <div class="v-goal-t">${t('goalL')}</div>
       <div class="v-goal-a">${cop(s.monthTotal)}</div>
       <div class="muted sm">${s.monthTotal>=s.goal?t('goalDone'):t('goalLeft').replace('{x}',cop(left))}</div>
-      <div class="muted sm" style="margin-top:4px">${LANG==='fr'?'Prime du palier':'Prima del nivel'} : <b>${cop(bonusOf(s.monthTotal))}</b></div>
     </div>
   </div>
   <div class="v-qa">
