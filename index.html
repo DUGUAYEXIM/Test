@@ -1968,9 +1968,15 @@ function bonusOf(total){for(const [min,amt] of BONUS_TIERS){if((+total||0)>=min)
 function commissionData(v,from,to){
   const rows=S.sales.filter(s=>!s.voided&&s.sellerId===v.id&&(!from||s.date>=from)&&(!to||s.date<=to)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   const cost=s=>s.costCOP!=null?(+s.costCOP||0):(+s.costCAD||0)*rate('CAD');
+  // Palier Diamant (6 000 XP) : 12,5 % à partir de la vente qui fait atteindre ce niveau
+  const allS=S.sales.filter(x=>!x.voided&&x.sellerId===v.id).sort((x,y)=>String(x.date).localeCompare(String(y.date))||(x.createdAt||0)-(y.createdAt||0));
+  const seenReq=new Set(); let cumXp=0, reachIdx=-1;
+  allS.forEach((x,k)=>{const rk=x.saleRequestId||x.id; if(!seenReq.has(rk)){seenReq.add(rk);cumXp+=100} cumXp+=(+x.total||0)/10000; if(reachIdx<0&&cumXp>=6000) reachIdx=k;});
+  const diamondIds=new Set(reachIdx>=0?allS.slice(reachIdx).map(x=>x.id):[]);
   const lines=rows.map(s=>{
     const total=+s.total||0, c=cost(s);
-    const r=splitSale(total,c,+v.rate||0,sellerStorePct(v));
+    const rate=diamondIds.has(s.id)?Math.max(+v.rate||0,12.5):(+v.rate||0);
+    const r=splitSale(total,c,rate,sellerStorePct(v));
     return {date:s.date,invoice:s.invoice||s.id,product:s.productName||'',qty:+s.qty||0,total,cost:c,profit:r.profit,base:total,rest:r.rest,commission:r.seller,store:r.store,treasury:r.treasury};
   });
   const sum=f=>lines.reduce((a,r)=>a+r[f],0);

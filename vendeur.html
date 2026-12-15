@@ -350,7 +350,7 @@ const TX = {
     loginLink:'Connexion', decAcc:'Ta demande a été confirmée ✓', decRef:'Une demande a été refusée',
     achUnlock:'🏆 Succès débloqué : ', lvlUp:'⬆️ Niveau atteint : ', quit:'Quitter', lang:'Langue',
     clientsNote:'Liste en lecture seule. Pour ajouter un client, crée-le lors d’une demande de vente.',
-    LEVELS:['Novice','Bronze','Argent','Or','Diamant'],
+    LEVELS:['Novice','Bronze','Argent','Or','Platinum','Diamant'],
     ACH:{first:['Première vente','Faire valider ta première vente'],five:['Lancée','5 ventes validées'],twenty:['Pro','20 ventes validées'],
       m1:['Premier million','1 000 000 COP vendus'],m5:['Cinq millions','5 000 000 COP vendus'],goal:['Objectif du mois','Atteindre l’objectif mensuel'],
       streak3:['Trois semaines','3 semaines de suite'],clean:['Sans refus','5 ventes sans aucun refus'],regular:['Régulière','10 ventes, 90 % d’acceptation']}
@@ -404,7 +404,7 @@ const TX = {
     loginLink:'Iniciar sesión', decAcc:'Tu pedido fue confirmado ✓', decRef:'Un pedido fue rechazado',
     achUnlock:'🏆 Logro desbloqueado: ', lvlUp:'⬆️ Nivel alcanzado: ', quit:'Salir', lang:'Idioma',
     clientsNote:'Lista de solo lectura. Para agregar un cliente, créalo al hacer un pedido de venta.',
-    LEVELS:['Novata','Bronce','Plata','Oro','Diamante'],
+    LEVELS:['Novata','Bronce','Plata','Oro','Platino','Diamante'],
     ACH:{first:['Primera venta','Consigue que validen tu primera venta'],five:['En marcha','5 ventas confirmadas'],twenty:['Profesional','20 ventas confirmadas'],
       m1:['Primer millón','1.000.000 COP vendidos'],m5:['Cinco millones','5.000.000 COP vendidos'],goal:['Meta del mes','Alcanzar la meta mensual'],
       streak3:['Tres semanas','3 semanas seguidas'],clean:['Sin rechazos','5 ventas sin ningún rechazo'],regular:['Constante','10 ventas con 90 % de aceptación']}
@@ -479,11 +479,19 @@ function stats(){
   while(weeks.has(w)){ streak++; w-=7*864e5; }
   const xp=Math.round(acc.length*100+allTotal/10000);
   const goal=(me&&me.goal)||3000000;
-  return {acc,ref,monthAcc,monthTotal,allTotal,rate,streak,xp,goal,count:acc.length};
+  // Palier Diamant : commission 12,5 % à partir de la première demande qui fait passer le total à 6 000 XP
+  const byTime=[...acc].sort((x,y)=>decidedMs(x)-decidedMs(y));
+  let cum=0, reachMs=null;
+  for(const r of byTime){ cum+=100+acceptedTotal(r)/10000; if(reachMs===null&&cum>=DIAMOND_XP) reachMs=decidedMs(r); }
+  const baseRate=me.rate||0, dRate=Math.max(baseRate,DIAMOND_COMM);
+  const rateFor=r=>(reachMs!==null&&decidedMs(r)>=reachMs)?dRate:baseRate;
+  const monthComm=monthAcc.reduce((a,r)=>a+acceptedTotal(r)*rateFor(r)/100,0);
+  const effRate=reachMs!==null?dRate:baseRate;
+  return {acc,ref,monthAcc,monthTotal,allTotal,rate,streak,xp,goal,count:acc.length,monthComm,effRate};
 }
 const BONUS_TIERS=[[4000000,180000],[3000000,120000],[2000000,60000],[1000000,20000]];
 function bonusOf(total){for(const [min,amt] of BONUS_TIERS){if((+total||0)>=min)return amt}return 0}
-function levelOf(xp){ const th=[0,500,1500,3000,6000], ico=['🌱','🥉','🥈','🥇','💎']; let i=0; for(let k=0;k<th.length;k++) if(xp>=th[k]) i=k; return {i,name:t('LEVELS')[i],ico:ico[i],min:th[i],next:th[i+1]}; }
+function levelOf(xp){ const th=[0,500,1500,3000,4500,6000], ico=['🌱','🥉','🥈','🥇','🪷','💎']; let i=0; for(let k=0;k<th.length;k++) if(xp>=th[k]) i=k; return {i,name:t('LEVELS')[i],ico:ico[i],min:th[i],next:th[i+1]}; }
 function achievements(s){
   const L={first:[s.count>=1,s.count,1],five:[s.count>=5,s.count,5],twenty:[s.count>=20,s.count,20],m1:[s.allTotal>=1e6,s.allTotal,1e6],m5:[s.allTotal>=5e6,s.allTotal,5e6],
     goal:[s.monthTotal>=s.goal,s.monthTotal,s.goal],streak3:[s.streak>=3,s.streak,3],clean:[s.count>=5&&s.ref.length===0,s.count,5],regular:[s.count>=10&&s.rate>=0.9,s.count,10]};
@@ -622,118 +630,103 @@ const PLQ_CSS=`.plq{position:relative;overflow:hidden;isolation:isolate;border-r
 .plq-lock::before{border-color:rgba(255,255,255,.05)}
 .plq-lock::after{display:none}
 .plq-lock b{filter:grayscale(1) opacity(.45)}`;
-/* ================= NIVEAUX : emblèmes « Collection Joaillerie & Astres » ================= */
+/* ================= NIVEAUX : 6 paliers « Collection Prestige » ================= */
 const RANKS = [
-      { id: 0, name: "Novice",  title: "Perle d'Aube",     xp: 0,    label: "0 XP" },
-      { id: 1, name: "Bronze",  title: "Fleur de Cuivre",  xp: 500,  label: "500 XP" },
-      { id: 2, name: "Argent",  title: "Lune Céleste",     xp: 1500, label: "1 500 XP" },
-      { id: 3, name: "Or",      title: "Soleil d'Or",      xp: 3000, label: "3 000 XP" },
-      { id: 4, name: "Diamant", title: "Étoile de Cristal",xp: 6000, label: "6 000 XP" }
-    ];
-
-    const SCENARIOS = [
-      { title: "Niveau Novice — Perle d'Aube",      xp: 0,    currentIdx: 0, nextText: "Niveau suivant : 500 XP restants",   progress: 0 },
-      { title: "Niveau Bronze — Fleur de Cuivre",  xp: 500,  currentIdx: 1, nextText: "Niveau suivant : 1 000 XP restants", progress: 0 },
-      { title: "Niveau Argent — Lune Céleste",     xp: 1500, currentIdx: 2, nextText: "Niveau suivant : 1 500 XP restants", progress: 0 },
-      { title: "Niveau Or — Soleil d'Or",          xp: 3000, currentIdx: 3, nextText: "Niveau suivant : 3 000 XP restants", progress: 0 },
-      { title: "Niveau Diamant — Étoile de Cristal",xp: 6000,currentIdx: 4, nextText: "Niveau maximum atteint — Étoile de Cristal", progress: 100 }
-    ];
-
-    // Palettes poétiques et douces
-    const PALETTES = {
-      0: { // Novice : Perle d'Aube (Champagne satiné, nacre crème & feuillage sauge doux)
+  { id: 0, name: "Novice",  title: "Perle d'Aube",      xp: 0,    label: "0 XP" },
+  { id: 1, name: "Bronze",  title: "Fleur de Cuivre",   xp: 500,  label: "500 XP" },
+  { id: 2, name: "Argent",  title: "Lune Céleste",      xp: 1500, label: "1 500 XP" },
+  { id: 3, name: "Or",      title: "Soleil d'Or",       xp: 3000, label: "3 000 XP" },
+  { id: 4, name: "Platinum",title: "Lotus d'Aurore",    xp: 4500, label: "4 500 XP" },
+  { id: 5, name: "Diamant", title: "Étoile de Cristal", xp: 6000, label: "6 000 XP" }
+];
+const PALETTES = {
+      0: {
         metalLight: "#fff8f0", metalMid: "#dfc2a4", metalDark: "#8f7156",
         gemTop: "#ffffff", gemMid: "#f7ebe0", gemBot: "#cbb29c",
         leafLight: "#b8c7b0", leafDark: "#6e7d67",
         glow: "#f0d3b6", strokeHint: "#bfa286"
       },
-      1: { // Bronze : Fleur de Cuivre (Or rose satiné, pétales cuivrés & cœur d'ambre chaud)
+      1: {
         metalLight: "#ffe6d6", metalMid: "#e0916c", metalDark: "#8c4627",
         gemTop: "#fff4d9", gemMid: "#f29d38", gemBot: "#9e470d",
         leafLight: "#f7c3a8", leafDark: "#b5633e",
         glow: "#f59d6c", strokeHint: "#c97b57"
       },
-      2: { // Argent : Lune Céleste (Nacre argentée, bleu nuit velouté & croissant lunaire)
+      2: {
         metalLight: "#ffffff", metalMid: "#cfd9e8", metalDark: "#79879c",
         gemTop: "#33476b", gemMid: "#1d2a45", gemBot: "#101729",
         moonLight: "#ffffff", moonMid: "#e8effa",
         glow: "#b8d4ff", strokeHint: "#9fb1c9"
       },
-      3: { // Or : Soleil d'Or (Or chaud 24K, citrine lumineuse & lauriers délicats)
+      3: {
         metalLight: "#fffbe0", metalMid: "#f5c445", metalDark: "#a8720c",
         gemTop: "#ffffff", gemMid: "#ffd54f", gemBot: "#c47f08",
         leafLight: "#ffe699", leafDark: "#b88214",
         glow: "#ffd452", strokeHint: "#d4a22a"
       },
-      4: { // Diamant : Étoile de Cristal (Cyan pastel, lavande nacré & blanc pur)
+      4: {
+        metalLight: "#ffffff", metalMid: "#d7c8f5", metalDark: "#8572ad",
+        gemTop: "#ffffff", gemMid: "#e6dafc", gemBot: "#9b84cc",
+        petalLight: "#f6f0ff", petalMid: "#cfc0ed",
+        glow: "#decbff", strokeHint: "#b9a6e0"
+      },
+      5: {
         metalLight: "#ffffff", metalMid: "#b5ecff", metalDark: "#5da9d6",
         gemTop: "#ffffff", gemMid: "#d8c7ff", gemBot: "#73d2f3",
         prismCyan: "#9ef0ff", prismLavender: "#e2ccff",
         glow: "#a8ecff", strokeHint: "#8ccbe8"
       },
-      locked: { // Verrouillé : Verre fumé doux & métal mat discret
+      locked: {
         metalLight: "#544942", metalMid: "#3b332e", metalDark: "#241f1c",
         gemTop: "#403732", gemMid: "#2c2522", gemBot: "#1c1715",
         leafLight: "#453c36", leafDark: "#292320",
         moonLight: "#4f453e", moonMid: "#362f2a",
+        petalLight: "#473f4d", petalMid: "#2f2933",
         prismCyan: "#3d3530", prismLavender: "#362f2a",
         glow: "transparent"
       }
     };
 
-    // Génère une petite étoile à 4 branches arrondies (étincelle cute)
     function sparkStar(cx, cy, r, fill, opacity = 1, cls = "") {
-      const inner = r * 0.28;
       const d = `M ${cx} ${cy - r} Q ${cx} ${cy} ${cx + r} ${cy} Q ${cx} ${cy} ${cx} ${cy + r} Q ${cx} ${cy} ${cx - r} ${cy} Q ${cx} ${cy} ${cx} ${cy - r} Z`;
       return `<path d="${d}" fill="${fill}" opacity="${opacity}" class="${cls}"/>`;
     }
 
-    function renderEmblemArt(rankId, uid, isLocked, p) {
+    function renderArtwork(rankId, uid, isLocked, p) {
       const metalFill = `url(#${uid}-metal)`;
       const gemFill = `url(#${uid}-gem)`;
-      const hintStroke = isLocked ? PALETTES[rankId].strokeHint : "rgba(255,255,255,0.65)";
+      const hintStroke = isLocked ? PALETTES[rankId].strokeHint : "rgba(255,255,255,0.68)";
       const strokeOpacity = isLocked ? "0.35" : "0.85";
 
-      // 1. NOVICE : 'Perle d'Aube'
+      // Niveau 0 : Novice — Perle d'Aube
       if (rankId === 0) {
         const leafFill = isLocked ? p.leafLight : `url(#${uid}-leaf)`;
         return `
-          <!-- Deux petites feuilles botaniques délicates en bas -->
           <g opacity="${isLocked ? 0.45 : 0.95}">
             <path d="M 58 84 C 44 86, 34 79, 32 70 C 42 70, 52 75, 58 84 Z" fill="${leafFill}" stroke="${hintStroke}" stroke-width="0.7" stroke-opacity="${strokeOpacity}"/>
             <path d="M 62 84 C 76 86, 86 79, 88 70 C 78 70, 68 75, 62 84 Z" fill="${leafFill}" stroke="${hintStroke}" stroke-width="0.7" stroke-opacity="${strokeOpacity}"/>
             <path d="M 36 72 Q 48 77 56 83" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="0.6"/>
             <path d="M 84 72 Q 72 77 64 83" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="0.6"/>
           </g>
-
-          <!-- Fin croissant de lune champagne satiné qui berce la perle -->
           <path d="M 46 26 A 32 32 0 1 0 88 72 A 25 25 0 1 1 46 26 Z"
                 fill="${metalFill}" stroke="${hintStroke}" stroke-width="1" stroke-opacity="${strokeOpacity}" stroke-linejoin="round"/>
-
-          <!-- Perle nacrée douce lovée au creux du croissant -->
           <circle cx="62" cy="58" r="17.5" fill="${gemFill}" stroke="${hintStroke}" stroke-width="0.9" stroke-opacity="${strokeOpacity}"/>
-          <!-- Reflet nacré velouté sur la perle -->
           <ellipse cx="56" cy="51.5" rx="5.5" ry="3.2" transform="rotate(-32 56 51.5)" fill="#ffffff" opacity="${isLocked ? 0.12 : 0.72}"/>
           <circle cx="68" cy="65" r="2.2" fill="#ffffff" opacity="${isLocked ? 0.06 : 0.3}"/>
-
-          <!-- Étincelle d'étoile près de la pointe supérieure -->
-          ${sparkStar(76, 36, 6.5, isLocked ? "#6e6056" : "#fffaf2", isLocked ? 0.45 : 0.95, "twinkle-1")}
+          ${sparkStar(76, 36, 6.5, isLocked ? "#6e6056" : "#fffaf2", isLocked ? 0.45 : 0.95, "twinkle-a")}
         `;
       }
 
-      // 2. BRONZE : 'Fleur de Cuivre'
+      // Niveau 1 : Bronze — Fleur de Cuivre
       if (rankId === 1) {
         const petals = [0, 60, 120, 180, 240, 300].map(deg => `
           <g transform="rotate(${deg} 60 60)">
-            <!-- Pétale doux arrondi en cuivre satiné -->
             <path d="M 60 60 C 47 46, 46 25, 60 19 C 74 25, 73 46, 60 60 Z"
                   fill="${metalFill}" stroke="${hintStroke}" stroke-width="0.95" stroke-opacity="${strokeOpacity}"/>
-            <!-- Nervure centrale lumineuse du pétale -->
             <path d="M 60 52 L 60 27" stroke="rgba(255,255,255,0.32)" stroke-width="0.8" stroke-linecap="round"/>
           </g>
         `).join("");
 
-        // Fines gouttes de rosée dorées entre les pétales
         const dewdrops = [30, 90, 150, 210, 270, 330].map(deg => `
           <g transform="rotate(${deg} 60 60)">
             <path d="M 60 27 C 62 30, 62.5 32.5, 60 32.5 C 57.5 32.5, 58 30, 60 27 Z"
@@ -742,51 +735,38 @@ const RANKS = [
         `).join("");
 
         return `
-          <!-- Rosace florale à 6 pétales doux -->
           ${petals}
           ${dewdrops}
-          <!-- Sertissage fin autour du cœur -->
           <circle cx="60" cy="60" r="14.5" fill="rgba(20, 12, 8, 0.35)" stroke="${hintStroke}" stroke-width="1" stroke-opacity="${strokeOpacity}"/>
-          <!-- Cœur d'ambre chaleureux -->
           <circle cx="60" cy="60" r="11.5" fill="${gemFill}" stroke="rgba(255,255,255,0.65)" stroke-width="0.8" stroke-opacity="${strokeOpacity}"/>
           <ellipse cx="56.5" cy="56" rx="3.8" ry="2.2" transform="rotate(-30 56.5 56)" fill="#ffffff" opacity="${isLocked ? 0.1 : 0.68}"/>
         `;
       }
 
-      // 3. ARGENT : 'Lune Céleste'
+      // Niveau 2 : Argent — Lune Céleste
       if (rankId === 2) {
         return `
-          <!-- Double anneau bijou en nacre argentée -->
           <circle cx="60" cy="60" r="41" fill="${gemFill}" stroke="${metalFill}" stroke-width="3.2"/>
           <circle cx="60" cy="60" r="36.5" fill="none" stroke="${hintStroke}" stroke-width="0.8" stroke-opacity="${strokeOpacity}"/>
-
           <g clip-path="url(#${uid}-cameo-clip)">
-            <!-- Constellation de petites étoiles dans le ciel bleu nuit -->
-            ${sparkStar(42, 39, 4.5, isLocked ? "#574c45" : "#ffffff", isLocked ? 0.35 : 0.9, "twinkle-1")}
-            ${sparkStar(78, 43, 3.5, isLocked ? "#574c45" : "#dbeafe", isLocked ? 0.35 : 0.85, "twinkle-2")}
-            ${sparkStar(46, 73, 3.2, isLocked ? "#574c45" : "#ffffff", isLocked ? 0.35 : 0.8, "twinkle-3")}
+            ${sparkStar(42, 39, 4.5, isLocked ? "#574c45" : "#ffffff", isLocked ? 0.35 : 0.9, "twinkle-a")}
+            ${sparkStar(78, 43, 3.5, isLocked ? "#574c45" : "#dbeafe", isLocked ? 0.35 : 0.85, "twinkle-b")}
+            ${sparkStar(46, 73, 3.2, isLocked ? "#574c45" : "#ffffff", isLocked ? 0.35 : 0.8, "twinkle-c")}
             <circle cx="75" cy="34" r="1.1" fill="#ffffff" opacity="${isLocked ? 0.2 : 0.7}"/>
             <circle cx="36" cy="54" r="1" fill="#ffffff" opacity="${isLocked ? 0.2 : 0.6}"/>
-
-            <!-- Croissant de lune lumineux -->
             <path d="M 62 34 A 19 19 0 1 0 80 65 A 15 15 0 1 1 62 34 Z"
                   fill="${isLocked ? p.moonLight : `url(#${uid}-moon)`}" stroke="rgba(255,255,255,0.6)" stroke-width="0.6" stroke-opacity="${strokeOpacity}"/>
-
-            <!-- Nuages stylisés minimalistes et doux en bas du camée -->
             <path d="M 24 76 C 30 71, 38 71, 43 75 C 48 69, 58 69, 63 75 C 69 72, 77 73, 82 78 L 82 98 L 24 98 Z"
                   fill="${metalFill}" opacity="${isLocked ? 0.45 : 0.92}"/>
             <path d="M 38 83 C 45 78, 55 78, 61 82 C 67 78, 78 78, 86 83 L 86 98 L 38 98 Z"
                   fill="#ffffff" opacity="${isLocked ? 0.15 : 0.45}"/>
           </g>
-
-          <!-- Petit cabochon perle en haut du camée -->
           <circle cx="60" cy="19" r="2.8" fill="${metalFill}" stroke="${hintStroke}" stroke-width="0.7" stroke-opacity="${strokeOpacity}"/>
         `;
       }
 
-      // 4. OR : 'Soleil d'Or'
+      // Niveau 3 : Or — Soleil d'Or
       if (rankId === 3) {
-        // 12 rayons doux et arrondis (alternance grands et petits rayons façon bijou soleil)
         const rays = Array.from({ length: 12 }, (_, i) => {
           const deg = i * 30;
           const isLong = i % 2 === 0;
@@ -800,15 +780,11 @@ const RANKS = [
         }).join("");
 
         return `
-          <!-- Rayons solaires doux et arrondis -->
           ${rays}
-
-          <!-- Fine couronne de lauriers délicats entourant le disque -->
-          <g opacity="${isLocked ? 0.4 : 0.9}" fill="none" stroke="${isLocked ? p.leafLight : p.leafLight}" stroke-width="1.2" stroke-linecap="round">
+          <g opacity="${isLocked ? 0.4 : 0.9}" fill="none" stroke="${p.leafLight}" stroke-width="1.2" stroke-linecap="round">
             <path d="M 33 78 A 34 34 0 0 1 28 45"/>
             <path d="M 87 78 A 34 34 0 0 0 92 45"/>
           </g>
-          <!-- Petites feuilles de laurier stylisées -->
           <g fill="${isLocked ? p.leafDark : p.leafLight}" opacity="${isLocked ? 0.45 : 0.92}">
             <ellipse cx="27" cy="54" rx="3.5" ry="1.8" transform="rotate(-35 27 54)"/>
             <ellipse cx="29" cy="65" rx="3.8" ry="1.9" transform="rotate(-55 29 65)"/>
@@ -817,25 +793,59 @@ const RANKS = [
             <ellipse cx="91" cy="65" rx="3.8" ry="1.9" transform="rotate(55 91 65)"/>
             <ellipse cx="85" cy="75" rx="3.8" ry="1.9" transform="rotate(75 85 75)"/>
           </g>
-
-          <!-- Disque solaire en or chaud 24K -->
           <circle cx="60" cy="60" r="28" fill="${metalFill}" stroke="${hintStroke}" stroke-width="1.2" stroke-opacity="${strokeOpacity}"/>
           <circle cx="60" cy="60" r="22.5" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="0.8" stroke-dasharray="2 3" opacity="${isLocked ? 0.2 : 0.85}"/>
-
-          <!-- Cœur de citrine lumineuse -->
           <circle cx="60" cy="60" r="14.5" fill="${gemFill}" stroke="rgba(255,255,255,0.75)" stroke-width="1" stroke-opacity="${strokeOpacity}"/>
           <ellipse cx="55.5" cy="55" rx="4.5" ry="2.6" transform="rotate(-32 55.5 55)" fill="#ffffff" opacity="${isLocked ? 0.12 : 0.78}"/>
         `;
       }
 
-      // 5. DIAMANT : 'Étoile de Cristal'
-      // Cristal prismatique en forme d'étoile/fleur de givre à 8 branches irisées
+      // Niveau 4 : Platinum — Lotus d'Aurore
+      if (rankId === 4) {
+        const petalSoft = isLocked ? p.petalLight : `url(#${uid}-lotus-soft)`;
+        const petalLav = isLocked ? p.petalMid : `url(#${uid}-lotus-lav)`;
+        return `
+          <!-- Halo orbital platine et lavande -->
+          <circle cx="60" cy="60" r="41" fill="none" stroke="${hintStroke}" stroke-width="0.9" stroke-dasharray="2.5 4" opacity="${isLocked ? 0.25 : 0.72}"/>
+          <circle cx="60" cy="60" r="37.5" fill="none" stroke="${metalFill}" stroke-width="0.7" opacity="${isLocked ? 0.2 : 0.45}"/>
+
+          <!-- Pétales extérieurs épanouis (gauche & droite) -->
+          <path d="M 60 80 C 31 80, 17 62, 21 45 C 36 47, 51 60, 60 80 Z"
+                fill="${petalLav}" stroke="${hintStroke}" stroke-width="0.85" stroke-opacity="${strokeOpacity}"/>
+          <path d="M 60 80 C 89 80, 103 62, 99 45 C 84 47, 69 60, 60 80 Z"
+                fill="${petalLav}" stroke="${hintStroke}" stroke-width="0.85" stroke-opacity="${strokeOpacity}"/>
+
+          <!-- Pétales intermédiaires nacrés -->
+          <path d="M 60 80 C 38 69, 31 43, 41 28 C 52 38, 58 56, 60 80 Z"
+                fill="${petalSoft}" stroke="${hintStroke}" stroke-width="0.85" stroke-opacity="${strokeOpacity}"/>
+          <path d="M 60 80 C 82 69, 89 43, 79 28 C 68 38, 62 56, 60 80 Z"
+                fill="${petalSoft}" stroke="${hintStroke}" stroke-width="0.85" stroke-opacity="${strokeOpacity}"/>
+
+          <!-- Pétale central délicat -->
+          <path d="M 60 80 C 46 58, 47 32, 60 19 C 73 32, 74 58, 60 80 Z"
+                fill="${metalFill}" stroke="rgba(255,255,255,0.75)" stroke-width="0.9" stroke-opacity="${strokeOpacity}"/>
+
+          <!-- Fines nervures lumineuses sur les pétales -->
+          <path d="M 60 72 L 60 27" stroke="rgba(255,255,255,0.45)" stroke-width="0.7" stroke-linecap="round" opacity="${isLocked ? 0.2 : 0.85}"/>
+          <path d="M 55 72 Q 46 51 43 34" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="0.6" opacity="${isLocked ? 0.2 : 0.75}"/>
+          <path d="M 65 72 Q 74 51 77 34" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="0.6" opacity="${isLocked ? 0.2 : 0.75}"/>
+
+          <!-- Perle d'aurore lovée au cœur du lotus -->
+          <circle cx="60" cy="65" r="9.5" fill="${gemFill}" stroke="#ffffff" stroke-width="0.9" stroke-opacity="${strokeOpacity}"/>
+          <ellipse cx="56.5" cy="61.5" rx="3.2" ry="1.8" transform="rotate(-30 56.5 61.5)" fill="#ffffff" opacity="${isLocked ? 0.12 : 0.85}"/>
+
+          <!-- Étoiles délicates d'aurore -->
+          ${sparkStar(25, 30, 5.2, isLocked ? "#544942" : "#ffffff", isLocked ? 0.35 : 0.95, "twinkle-a")}
+          ${sparkStar(95, 30, 5.2, isLocked ? "#544942" : "#e6d8ff", isLocked ? 0.35 : 0.95, "twinkle-b")}
+          ${sparkStar(60, 10, 4.2, isLocked ? "#544942" : "#ffffff", isLocked ? 0.3 : 0.85, "twinkle-c")}
+        `;
+      }
+
+      // Niveau 5 : Diamant — Étoile de Cristal
       const crystalBranches = [0, 45, 90, 135].map(deg => `
         <g transform="rotate(${deg} 60 60)">
-          <!-- Branche principale du cristal -->
           <polygon points="60,15 66,44 60,60 54,44" fill="${isLocked ? p.prismCyan : `url(#${uid}-prism1)`}" stroke="${hintStroke}" stroke-width="0.7" stroke-opacity="${strokeOpacity}"/>
           <polygon points="60,105 66,76 60,60 54,76" fill="${isLocked ? p.prismLavender : `url(#${uid}-prism2)`}" stroke="${hintStroke}" stroke-width="0.7" stroke-opacity="${strokeOpacity}"/>
-          <!-- Arête centrale facettée -->
           <line x1="60" y1="16" x2="60" y2="104" stroke="#ffffff" stroke-width="0.65" opacity="${isLocked ? 0.15 : 0.75}"/>
         </g>
       `).join("");
@@ -848,66 +858,58 @@ const RANKS = [
       `).join("");
 
       return `
-        <!-- Halo pastel doux derrière la fleur de givre -->
         <circle cx="60" cy="60" r="36" fill="none" stroke="${hintStroke}" stroke-width="0.7" stroke-dasharray="1.5 4" opacity="${isLocked ? 0.25 : 0.65}"/>
-
-        <!-- Pétales secondaires lavande nacré -->
         ${subPetals}
-
-        <!-- Branches principales cyan doux & blanc pur -->
         ${crystalBranches}
-
-        <!-- Cœur octogonal prismatique -->
         <polygon points="60,46 70,50 74,60 70,70 60,74 50,70 46,60 50,50"
                  fill="${gemFill}" stroke="#ffffff" stroke-width="1" stroke-opacity="${strokeOpacity}"/>
         <polygon points="60,51 66.5,53.5 69,60 66.5,66.5 60,69 53.5,66.5 51,60 53.5,53.5"
                  fill="none" stroke="#ffffff" stroke-width="0.7" opacity="${isLocked ? 0.15 : 0.8}"/>
         <circle cx="57" cy="56.5" r="2.2" fill="#ffffff" opacity="${isLocked ? 0.12 : 0.95}"/>
-
-        <!-- Constellation de petites étoiles scintillantes -->
-        ${sparkStar(20, 26, 5.5, isLocked ? "#544942" : "#ffffff", isLocked ? 0.35 : 0.95, "twinkle-1")}
-        ${sparkStar(100, 28, 5, isLocked ? "#544942" : "#d8c7ff", isLocked ? 0.35 : 0.95, "twinkle-2")}
-        ${sparkStar(22, 94, 4.5, isLocked ? "#544942" : "#9ef0ff", isLocked ? 0.35 : 0.9, "twinkle-3")}
-        ${sparkStar(98, 92, 5.2, isLocked ? "#544942" : "#ffffff", isLocked ? 0.35 : 0.95, "twinkle-4")}
+        ${sparkStar(20, 26, 5.5, isLocked ? "#544942" : "#ffffff", isLocked ? 0.35 : 0.95, "twinkle-a")}
+        ${sparkStar(100, 28, 5, isLocked ? "#544942" : "#d8c7ff", isLocked ? 0.35 : 0.95, "twinkle-b")}
+        ${sparkStar(22, 94, 4.5, isLocked ? "#544942" : "#9ef0ff", isLocked ? 0.35 : 0.9, "twinkle-c")}
+        ${sparkStar(98, 92, 5.2, isLocked ? "#544942" : "#ffffff", isLocked ? 0.35 : 0.95, "twinkle-d")}
       `;
     }
 
-    function createEmblemSVG(rank, state, instanceKey) {
+    function createEmblemSVG(rank, state, key) {
       const isLocked = state === "lock";
       const isCurrent = state === "cur";
       const p = isLocked ? PALETTES.locked : PALETTES[rank.id];
-      const uid = `emb-${instanceKey}-${rank.id}-${state}`;
+      const uid = `svg-${key}-${rank.id}-${state}`;
 
       return `
         <svg viewBox="0 0 120 120" class="${isCurrent ? 'anim-float' : ''}" aria-hidden="true">
           <defs>
-            <!-- Dégradé métal satiné -->
             <linearGradient id="${uid}-metal" x1="15%" y1="10%" x2="85%" y2="90%">
               <stop offset="0%" stop-color="${p.metalLight}"/>
               <stop offset="50%" stop-color="${p.metalMid}"/>
               <stop offset="100%" stop-color="${p.metalDark}"/>
             </linearGradient>
-
-            <!-- Dégradé gemme / nacre / ciel -->
             <radialGradient id="${uid}-gem" cx="35%" cy="30%" r="72%">
               <stop offset="0%" stop-color="${p.gemTop}"/>
               <stop offset="55%" stop-color="${p.gemMid}"/>
               <stop offset="100%" stop-color="${p.gemBot}"/>
             </radialGradient>
-
-            <!-- Dégradé feuillage doux (Novice) -->
             <linearGradient id="${uid}-leaf" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stop-color="${p.leafLight || '#b8c7b0'}"/>
               <stop offset="100%" stop-color="${p.leafDark || '#6e7d67'}"/>
             </linearGradient>
-
-            <!-- Dégradé lune nacrée (Argent) -->
             <linearGradient id="${uid}-moon" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stop-color="#ffffff"/>
               <stop offset="100%" stop-color="#dce7f7"/>
             </linearGradient>
-
-            <!-- Dégradés prismatiques pastel (Diamant) -->
+            <linearGradient id="${uid}-lotus-soft" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="60%" stop-color="#ebe1ff"/>
+              <stop offset="100%" stop-color="#b29fd9"/>
+            </linearGradient>
+            <linearGradient id="${uid}-lotus-lav" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#9e89c9"/>
+              <stop offset="60%" stop-color="#e3d5ff"/>
+              <stop offset="100%" stop-color="#ffffff"/>
+            </linearGradient>
             <linearGradient id="${uid}-prism1" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stop-color="#ffffff"/>
               <stop offset="50%" stop-color="#9ef0ff"/>
@@ -918,47 +920,37 @@ const RANKS = [
               <stop offset="55%" stop-color="#e2ccff"/>
               <stop offset="100%" stop-color="#ffffff"/>
             </linearGradient>
-
-            <!-- Reflet satiné balayant -->
             <linearGradient id="${uid}-sheen" x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
-              <stop offset="50%" stop-color="#ffffff" stop-opacity="0.48"/>
+              <stop offset="50%" stop-color="#ffffff" stop-opacity="0.45"/>
               <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
             </linearGradient>
-
-            <!-- Halo chaleureux pour le rang actuel -->
             <radialGradient id="${uid}-aura" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stop-color="${p.glow}" stop-opacity="0.46"/>
               <stop offset="65%" stop-color="${p.glow}" stop-opacity="0.12"/>
               <stop offset="100%" stop-color="${p.glow}" stop-opacity="0"/>
             </radialGradient>
-
             <clipPath id="${uid}-cameo-clip">
               <circle cx="60" cy="60" r="39.5"/>
             </clipPath>
-
             <clipPath id="${uid}-sheen-clip">
               <circle cx="60" cy="60" r="46"/>
             </clipPath>
-
-            <filter id="${uid}-softshadow" x="-25%" y="-25%" width="150%" height="150%">
-              <feDropShadow dx="0" dy="5" stdDeviation="3.8" flood-color="#000000" flood-opacity="0.5"/>
+            <filter id="${uid}-shadow" x="-25%" y="-25%" width="150%" height="150%">
+              <feDropShadow dx="0" dy="4" stdDeviation="3.5" flood-color="#000000" flood-opacity="0.48"/>
             </filter>
           </defs>
 
-          <!-- Halo lumineux chaleureux derrière le niveau actif -->
           ${isCurrent ? `
             <circle cx="60" cy="60" r="56" fill="url(#${uid}-aura)" class="anim-aura"/>
             <circle cx="60" cy="60" r="50" fill="none" stroke="${p.glow}" stroke-width="0.8" stroke-dasharray="2 6" opacity="0.55"/>
           ` : ""}
 
-          <g filter="url(#${uid}-softshadow)">
-            ${renderEmblemArt(rank.id, uid, isLocked, p)}
-
-            <!-- Reflet satiné doux sur les badges débloqués ou actifs -->
+          <g filter="url(#${uid}-shadow)">
+            ${renderArtwork(rank.id, uid, isLocked, p)}
             ${!isLocked ? `
               <rect x="-70" y="0" width="34" height="120" fill="url(#${uid}-sheen)" clip-path="url(#${uid}-sheen-clip)" transform="skewX(-20)">
-                <animate attributeName="x" values="-70;160" dur="${isCurrent ? '3.5s' : '5.8s'}" repeatCount="indefinite"/>
+                <animate attributeName="x" values="-70;160" dur="${isCurrent ? '3.5s' : '6s'}" repeatCount="indefinite"/>
               </rect>
             ` : ""}
           </g>
@@ -967,7 +959,8 @@ const RANKS = [
     }
 
     
-const EMB_CSS=".rank-card { --card-elevated:#1e1714; --card:#16110f; --border:rgba(242,206,174,0.14); --champagne:#ebd0b0;\n      background: linear-gradient(180deg, var(--card-elevated) 0%, var(--card) 100%);\n      border: 1px solid var(--border);\n      border-radius: 24px;\n      padding: 20px 14px 18px;\n      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);\n      position: relative;\n      overflow: hidden;\n    } .card-header {\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      padding: 0 8px 14px;\n    } .card-title {\n      font-size: 15px;\n      font-weight: 700;\n      letter-spacing: 0.01em;\n      color: #f9f1ea;\n    } .card-xp-badge {\n      font-size: 11.5px;\n      font-weight: 700;\n      color: var(--champagne);\n      background: rgba(235, 208, 176, 0.1);\n      border: 1px solid rgba(235, 208, 176, 0.24);\n      padding: 4px 12px;\n      border-radius: 99px;\n    } .badges-grid {\n      display: grid;\n      grid-template-columns: repeat(5, 1fr);\n      gap: 6px;\n      align-items: end;\n      position: relative;\n    } .badge-slot {\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n      text-align: center;\n      padding: 8px 2px 6px;\n      border-radius: 18px;\n      transition: transform 0.25s ease, background 0.25s ease;\n      position: relative;\n      cursor: pointer;\n    } .badge-slot:hover {\n      transform: translateY(-2px);\n      background: rgba(255, 255, 255, 0.03);\n    } .badge-slot.is-current {\n      background: radial-gradient(circle at 50% 42%, rgba(255, 232, 205, 0.09) 0%, transparent 74%);\n    } .badge-svg-wrap {\n      width: 100%;\n      max-width: 98px;\n      aspect-ratio: 1 / 1;\n      display: flex;\n      align-items: center;\n      justify-content: center;\n      position: relative;\n    } .badge-svg-wrap svg {\n      width: 100%;\n      height: 100%;\n      overflow: visible;\n      display: block;\n    } .badge-name {\n      font-family: 'Cormorant Garamond', Georgia, serif;\n      font-size: 13px;\n      font-weight: 700;\n      letter-spacing: 0.04em;\n      margin-top: 6px;\n      line-height: 1.1;\n    } .badge-xp {\n      font-size: 10.5px;\n      font-weight: 600;\n      margin-top: 2px;\n      letter-spacing: 0.02em;\n    } .state-done .badge-name { color: #efe2d5; } .state-done .badge-xp { color: #a69586; } .state-cur .badge-name {\n      color: #ffffff;\n      text-shadow: 0 0 14px rgba(255, 230, 195, 0.6);\n    } .state-cur .badge-xp { color: var(--champagne); } .state-lock .badge-name { color: #786a5e; } .state-lock .badge-xp { color: #5c5047; } .anim-float {\n      animation: floatSoft 3.6s ease-in-out infinite;\n    } .anim-aura {\n      transform-origin: 60px 60px;\n      animation: pulseAura 3s ease-in-out infinite;\n    } .twinkle-1 { transform-origin: center; animation: twinkle 2.4s ease-in-out infinite; } .twinkle-2 { transform-origin: center; animation: twinkle 2.9s ease-in-out 0.7s infinite; } .twinkle-3 { transform-origin: center; animation: twinkle 2.6s ease-in-out 1.3s infinite; } .twinkle-4 { transform-origin: center; animation: twinkle 3.1s ease-in-out 1.8s infinite; } .badges-grid { gap: 2px; } .badge-name { font-size: 11px; } .badge-xp { font-size: 9.5px; } .rank-card { padding: 16px 8px; } @keyframes pulseAura {\n      0%, 100% { opacity: 0.55; transform: scale(0.96); }\n      50% { opacity: 1; transform: scale(1.04); }\n    } @keyframes floatSoft {\n      0%, 100% { transform: translateY(0px); }\n      50% { transform: translateY(-3px); }\n    } @keyframes twinkle {\n      0%, 100% { opacity: 0.15; transform: scale(0.75); }\n      50% { opacity: 1; transform: scale(1.15); }\n    }";
+const EMB_CSS=".sim-badge {\n      font-size: 12px;\n      font-weight: 700;\n      color: #fff3e6;\n      background: rgba(235, 208, 176, 0.14);\n      border: 1px solid rgba(235, 208, 176, 0.3);\n      padding: 4px 12px;\n      border-radius: 999px;\n    } .emblems-card-top {\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      padding: 0 8px 12px;\n      gap: 8px;\n    } .emblems-card-title {\n      font-size: 13.5px;\n      font-weight: 700;\n      color: #f8efe6;\n    } .emblems-card-rank {\n      font-size: 11px;\n      font-weight: 700;\n      color: var(--champagne);\n      background: rgba(235, 208, 176, 0.1);\n      border: 1px solid rgba(235, 208, 176, 0.24);\n      padding: 3px 10px;\n      border-radius: 999px;\n    } .badge-slot {\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n      text-align: center;\n      padding: 6px 2px 5px;\n      border-radius: 16px;\n      cursor: pointer;\n      transition: transform 0.22s ease, background 0.22s ease;\n      position: relative;\n    } .badge-slot:hover {\n      transform: translateY(-2px);\n      background: rgba(255, 255, 255, 0.03);\n    } .badge-slot.is-current {\n      background: radial-gradient(circle at 50% 42%, rgba(255, 234, 208, 0.11) 0%, transparent 75%);\n    } .badge-svg-box {\n      width: 100%;\n      max-width: 84px;\n      aspect-ratio: 1 / 1;\n      display: flex;\n      align-items: center;\n      justify-content: center;\n    } .badge-svg-box svg {\n      width: 100%;\n      height: 100%;\n      overflow: visible;\n      display: block;\n    } .badge-name {\n      font-family: 'Cinzel', Georgia, serif;\n      font-size: 10.5px;\n      font-weight: 700;\n      letter-spacing: 0.03em;\n      margin-top: 5px;\n      line-height: 1.15;\n    } .badge-xp {\n      font-size: 9.5px;\n      font-weight: 600;\n      margin-top: 2px;\n    } .state-done .badge-name { color: #efe2d5; } .state-done .badge-xp { color: #a79688; } .state-cur .badge-name {\n      color: #ffffff;\n      text-shadow: 0 0 12px rgba(255, 232, 200, 0.65);\n    } .state-cur .badge-xp { color: var(--champagne); } .state-lock .badge-name { color: #6e6157; } .state-lock .badge-xp { color: #544941; } .anim-float {\n      animation: floatSoft 3.5s ease-in-out infinite;\n    } .anim-aura {\n      transform-origin: 60px 60px;\n      animation: pulseAura 3s ease-in-out infinite;\n    } .twinkle-a { transform-origin: center; animation: twinkle 2.4s ease-in-out infinite; } .twinkle-b { transform-origin: center; animation: twinkle 2.9s ease-in-out 0.7s infinite; } .twinkle-c { transform-origin: center; animation: twinkle 2.6s ease-in-out 1.3s infinite; } .twinkle-d { transform-origin: center; animation: twinkle 3.1s ease-in-out 1.8s infinite; } .badge-name { font-size: 8.8px; letter-spacing: 0.01em; } .badge-xp { font-size: 8.2px; } @keyframes floatSoft {\n      0%, 100% { transform: translateY(0px); }\n      50% { transform: translateY(-3px); }\n    } @keyframes pulseAura {\n      0%, 100% { opacity: 0.55; transform: scale(0.96); }\n      50% { opacity: 1; transform: scale(1.05); }\n    } @keyframes twinkle {\n      0%, 100% { opacity: 0.2; transform: scale(0.75); }\n      50% { opacity: 1; transform: scale(1.18); }\n    }";
+const DIAMOND_XP=6000, DIAMOND_COMM=12.5;
 function levelPlaquesHTML(xp){
   if(!document.getElementById('emb-css')){const st=document.createElement('style');st.id='emb-css';st.textContent=EMB_CSS;document.head.appendChild(st)}
   const fr=LANG==='fr', names=t('LEVELS');
@@ -979,9 +972,12 @@ function levelPlaquesHTML(xp){
   const foot=cur<RANKS.length-1
     ?(fr?`Niveau suivant : ${num(RANKS[cur+1].xp-xp)} XP restants`:`Siguiente nivel: faltan ${num(RANKS[cur+1].xp-xp)} XP`)
     :(fr?'Niveau maximum atteint 💎':'Nivel máximo alcanzado 💎');
+  const bonus=xp>=DIAMOND_XP
+    ?(fr?`<div style="margin-top:6px;color:#c2efff">💎 Commission Diamant : ${DIAMOND_COMM} % sur vos ventes</div>`:`<div style="margin-top:6px;color:#c2efff">💎 Comisión Diamante: ${DIAMOND_COMM} %</div>`)
+    :'';
   return `<div style="font-weight:700;margin:0 0 8px 6px">${fr?'Mes niveaux':'Mis niveles'}</div>`
     +`<div class="rank-card"><div class="badges-grid">${tiles}</div>`
-    +`<div class="muted sm" style="text-align:center;margin-top:10px">${foot}</div></div>`;
+    +`<div class="muted sm" style="text-align:center;margin-top:10px">${foot}</div>${bonus}</div>`;
 }
 function monthsHTML(s){
   const fr=LANG==='fr', rate=(me&&me.rate)||0, goal=(me&&me.goal)||3000000;
@@ -1176,7 +1172,7 @@ function viewHome(){
         <div class="sc-num">${t('cardNum')} · ${shortId(me.uid)}</div>
       </div>
     </div>
-    <div class="sc-row"><span class="sc-lvl">${lv.ico} ${esc(lv.name)}</span><span class="sc-comm">${t('comm')} · ${num(me.rate)} %</span></div>
+    <div class="sc-row"><span class="sc-lvl">${lv.ico} ${esc(lv.name)}</span><span class="sc-comm">${t('comm')} · ${num(s.effRate)} %</span></div>
     <div class="sc-xp"><div class="v-bar"><i style="width:${pct}%"></i></div>
       <div class="v-bar-l"><span>${num(s.xp)} ${t('xp')}</span><span>${nx?t('lvlTo')+' · '+num(nx)+' '+t('xp'):t('lvlMax')}</span></div></div>
   </section>
@@ -1205,7 +1201,7 @@ function viewHome(){
   <div class="v-kpis">
     <div class="v-kpi"><small>${t('k1')}</small><b>${cop(s.monthTotal)}</b></div>
     <div class="v-kpi"><small>${t('k2')}</small><b>${num(s.monthAcc.length)}</b></div>
-    <div class="v-kpi"><small>${t('k3')}</small><b>${cop(s.monthTotal*me.rate/100)}</b></div>
+    <div class="v-kpi"><small>${t('k3')}</small><b>${cop(s.monthComm)}</b></div>
     <div class="v-kpi"><small>${t('k4')}</small><b>${Math.round(s.rate*100)} %</b></div>
   </div>
   <div class="v-streak"><div style="font-size:28px">${s.streak>0?'🔥':'💤'}</div><div class="grow"><b>${t('streakL')} : ${s.streak} ${s.streak>0?t('streakN'):''}</b><div class="muted sm">${s.streak>0?'':t('streakNone')}</div></div></div>
