@@ -479,6 +479,8 @@ function stats(){
   const goal=(me&&me.goal)||3000000;
   return {acc,ref,monthAcc,monthTotal,allTotal,rate,streak,xp,goal,count:acc.length};
 }
+const BONUS_TIERS=[[4000000,180000],[3000000,120000],[2000000,60000],[1000000,20000]];
+function bonusOf(total){for(const [min,amt] of BONUS_TIERS){if((+total||0)>=min)return amt}return 0}
 function levelOf(xp){ const th=[0,500,1500,3000,6000], ico=['🌱','🥉','🥈','🥇','💎']; let i=0; for(let k=0;k<th.length;k++) if(xp>=th[k]) i=k; return {i,name:t('LEVELS')[i],ico:ico[i],min:th[i],next:th[i+1]}; }
 function achievements(s){
   const L={first:[s.count>=1,s.count,1],five:[s.count>=5,s.count,5],twenty:[s.count>=20,s.count,20],m1:[s.allTotal>=1e6,s.allTotal,1e6],m5:[s.allTotal>=5e6,s.allTotal,5e6],
@@ -705,6 +707,7 @@ function viewHome(){
       <div class="v-goal-t">${t('goalL')}</div>
       <div class="v-goal-a">${cop(s.monthTotal)}</div>
       <div class="muted sm">${s.monthTotal>=s.goal?t('goalDone'):t('goalLeft').replace('{x}',cop(left))}</div>
+      <div class="muted sm" style="margin-top:4px">${LANG==='fr'?'Prime du palier':'Prima del nivel'} : <b>${cop(bonusOf(s.monthTotal))}</b></div>
     </div>
   </div>
   <div class="v-qa">

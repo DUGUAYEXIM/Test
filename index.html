@@ -1952,6 +1952,9 @@ function migrateStores(){
 setTimeout(migrateStores,2000);
 
 /* ---------- Rapport vendeur : même formule que la répartition, avec le % du magasin de la vendeuse ---------- */
+// Primes mensuelles : seule la prime du palier le plus haut atteint est versée (pas de cumul)
+const BONUS_TIERS=[[4000000,180000],[3000000,120000],[2000000,60000],[1000000,20000]];
+function bonusOf(total){for(const [min,amt] of BONUS_TIERS){if((+total||0)>=min)return amt}return 0}
 function commissionData(v,from,to){
   const rows=S.sales.filter(s=>!s.voided&&s.sellerId===v.id&&(!from||s.date>=from)&&(!to||s.date<=to)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   const cost=s=>s.costCOP!=null?(+s.costCOP||0):(+s.costCAD||0)*rate('CAD');
@@ -1961,7 +1964,9 @@ function commissionData(v,from,to){
     return {date:s.date,invoice:s.invoice||s.id,product:s.productName||'',qty:+s.qty||0,total,cost:c,profit:r.profit,base:total,rest:r.rest,commission:r.seller,store:r.store,treasury:r.treasury};
   });
   const sum=f=>lines.reduce((a,r)=>a+r[f],0);
-  return {rows:lines,total:sum('total'),cost:sum('cost'),profit:sum('profit'),base:sum('base'),commission:r2(sum('commission')),store:r2(sum('store')),treasury:r2(sum('treasury'))};
+  const oneMonth=!!from&&!!to&&String(from).slice(0,7)===String(to).slice(0,7);
+  const bonus=oneMonth?bonusOf(sum('total')):0;
+  return {rows:lines,total:sum('total'),cost:sum('cost'),profit:sum('profit'),base:sum('base'),commission:r2(sum('commission')),store:r2(sum('store')),treasury:r2(sum('treasury')),bonus,grand:r2(sum('commission')+bonus)};
 }
 function commissionSheet(v){
   const now=new Date(); const first=new Date(now.getFullYear(),now.getMonth(),1);
@@ -1981,7 +1986,7 @@ function commissionSheet(v){
           :'<p class="muted sm">Aucune vente sur cette période.</p>';
         el.querySelector('#cres').innerHTML=
           '<div class="kpis"><div class="kpi"><small>Ventes</small><b style="font-size:18px">'+fmt(d.total)+'</b></div><div class="kpi"><small>Bénéfice (prix − coût)</small><b style="font-size:18px">'+fmt(d.profit)+'</b></div></div>'
-          +'<div class="card" style="margin:10px 0;background:#2a1f17;padding:12px 14px"><div class="sm muted">Commission de '+esc(v.name)+' ('+(+v.rate||0)+' % du prix)</div><div style="font-size:24px;font-weight:800;color:#f6dccb;margin-top:2px">'+fmt(d.commission)+'</div><div class="muted sm">Magasin '+esc(st?st.name:'')+' ('+sp+' %) : '+fmt(d.store)+' · trésor : '+fmt(d.treasury)+'</div></div>'
+          +'<div class="card" style="margin:10px 0;background:#2a1f17;padding:12px 14px"><div class="sm muted">Commission de '+esc(v.name)+' ('+(+v.rate||0)+' % du prix)</div><div style="font-size:24px;font-weight:800;color:#f6dccb;margin-top:2px">'+fmt(d.commission)+'</div>'+(d.bonus?'<div class="muted sm" style="margin-top:4px">Prime du palier : <b>'+fmt(d.bonus)+'</b> · à payer : <b>'+fmt(d.grand)+'</b></div>':'')+'<div class="muted sm">Magasin '+esc(st?st.name:'')+' ('+sp+' %) : '+fmt(d.store)+' · trésor : '+fmt(d.treasury)+'</div></div>'
           +'<p class="muted sm" style="margin:0 0 6px">'+d.rows.length+' vente(s). Les ventes annulées sont exclues. Commission = % du prix, même en perte.</p>'
           +'<div style="display:grid;gap:8px;max-height:45vh;overflow:auto">'+detail+'</div>';
       };
