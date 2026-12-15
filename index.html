@@ -2421,8 +2421,10 @@ function startReqListener(){
       REQ.list=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>tsMs(b.createdAt)-tsMs(a.createdAt));
       const pend=REQ.list.filter(r=>r.status==='pending');
       if(REQ.known){const fresh=pend.filter(r=>!REQ.known.has(r.id));if(fresh.length)notifyNew(fresh)}
+      const sig=REQ.list.map(r=>r.id+':'+r.status).join('|');
+      const changed=sig!==REQ.sig; REQ.sig=sig;
       REQ.known=new Set(pend.map(r=>r.id));REQ.err='';updateReqTab();
-      schedule();
+      if(changed)schedule();
     },err=>{REQ.unsub=()=>{};REQ.err=err.message||String(err);updateReqTab();schedule()});
   }catch(e){REQ.unsub=()=>{}}
 }
