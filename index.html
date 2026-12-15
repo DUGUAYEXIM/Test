@@ -1608,6 +1608,8 @@ const PRO_CSS=`<style>
 .pro .kpi{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px}
 .pro .kpi .lbl{font-size:12px;color:#6b7280}
 .pro .kpi .val{font-size:22px;font-weight:600;color:#0b1f3a;margin-top:4px}
+.pro .kpi .val.pos{color:#0f766e}
+.pro .kpi .val.neg{color:#b91c1c}
 .pro .kpi .sub{font-size:12px;color:#6b7280;margin-top:2px}
 .pro .panel{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px 18px}
 .pro .panel-title{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:2px solid #0b1f3a;padding-bottom:8px;margin-bottom:4px}
@@ -1636,14 +1638,14 @@ const PRO_CSS=`<style>
 .pro .drow .t{font-weight:600}
 .pro details summary{cursor:pointer;font-weight:600;color:#0b1f3a;padding:4px 0}
 </style>`;
-function sLine(label,val,cls){return '<div class="line'+(cls?' '+cls:'')+'"><span>'+label+'</span><span>'+fmt(val)+'</span></div>'}
-function tRow(label,e,c,cls){return '<div class="trow'+(cls?' '+cls:'')+'"><span>'+label+'</span><span>'+fmt(e)+'</span><span>'+fmt(c)+'</span><span>'+fmt(e+c)+'</span></div>'}
+function sLine(label,val,cls,vc){return '<div class="line'+(cls?' '+cls:'')+'"><span>'+label+'</span><span class="'+(vc||(val<0?'neg':'pos'))+'">'+fmt(val)+'</span></div>'}
+function tRow(label,e,c,cls,vc){const f=v=>'<span class="'+(vc||(v<0?'neg':'pos'))+'">'+fmt(v)+'</span>';return '<div class="trow'+(cls?' '+cls:'')+'"><span>'+label+'</span>'+f(e)+f(c)+f(e+c)+'</div>'}
 function moneySection(title,amount,v,stores){
   const diff=r2(amount-(v.toTreasury+v.seller+v.store));
   const ok=Math.abs(diff)<1;
   return '<div class="panel"><div class="panel-title"><b>'+title+'</b><span>'+fmt(amount)+'</span></div>'
-    +sLine('1 · Capital → trésor',v.capital)
-    +sLine('2 · Commissions vendeuses',v.seller)
+    +sLine('1 · Capital → trésor',v.capital,'','neg')
+    +sLine('2 · Commissions vendeuses',v.seller,'','neg')
     +sLine('3 · Bénéfice restant',v.rest)
     +sLine('Magasin · '+pctTxt(stores),v.store,'sub')
     +sLine('Trésor · '+pctTxt(stores,true),v.treasury,'sub')
@@ -1691,14 +1693,14 @@ function storeCardsHTML(storeList,r){
   if(!storeList.length) return '<p class="note">Aucune vente sur cette période.</p>';
   return '<div class="grid2">'+storeList.map(g=>{
     const sellers=S.sellers.filter(v=>!v.deleted&&v.storeId===g.id).map(v=>({v,d:commissionData(v,r.from,r.to)}));
-    const sellerLines=sellers.length?sellers.map(({v,d})=>'<div class="line"><span>'+esc(v.name)+' <span class="meta">· '+d.rows.length+' vente(s) · '+(+v.rate||0)+' %</span></span><span>'+fmt(d.commission)+'</span></div>').join(''):'<p class="meta">Aucun vendeur dans ce magasin.</p>';
+    const sellerLines=sellers.length?sellers.map(({v,d})=>'<div class="line"><span>'+esc(v.name)+' <span class="meta">· '+d.rows.length+' vente(s) · '+(+v.rate||0)+' %</span></span><span class="neg">'+fmt(d.commission)+'</span></div>').join(''):'<p class="meta">Aucun vendeur dans ce magasin.</p>';
     const cr=g.cr;
     return '<div class="panel">'
       +'<div class="panel-title"><b>'+esc(g.name)+'</b><span style="font-size:13px;font-weight:500;color:#6b7280">part magasin '+g.pct+' %</span></div>'
       +'<p class="meta" style="margin:6px 0 10px">Ventes '+fmt(g.price)+' · encaissé '+fmt(g.paid)+' · crédit '+fmt(g.due)+'</p>'
       +'<div class="trow head"><span></span><span>Encaissé</span><span>Crédit</span><span>Total</span></div>'
-      +tRow('1 · Capital → trésor',g.capital,cr.capital)
-      +tRow('2 · Vendeuses',g.seller,cr.seller)
+      +tRow('1 · Capital → trésor',g.capital,cr.capital,'','neg')
+      +tRow('2 · Vendeuses',g.seller,cr.seller,'','neg')
       +tRow('Magasin · '+g.pct+' %',g.store,cr.store)
       +tRow('Trésor · '+(100-g.pct)+' %',g.treasury,cr.treasury)
       +tRow('Total trésor',g.toTreasury,cr.toTreasury,'total')
@@ -1827,10 +1829,10 @@ function pDash(){
     +'<div class="chips" style="margin-top:8px"><button data-dpre="m">Ce mois</button><button data-dpre="q">Ce trimestre</button><button data-dpre="y">Cette année</button></div>'
     +'<label for="dyear" style="margin-top:8px">Ou choisir une année</label><select id="dyear">'+years2+'</select>'
     +'<p class="muted sm" style="margin:10px 0 0">'+esc(r.label)+' · '+st.count+' vente(s). Les ventes annulées sont exclues.</p></div>';
-  const pKpi=(l,v,sub)=>'<div class="kpi"><div class="lbl">'+l+'</div><div class="val">'+v+'</div>'+(sub?'<div class="sub">'+sub+'</div>':'')+'</div>';
+  const pKpi=(l,v,sub,vc)=>'<div class="kpi"><div class="lbl">'+l+'</div><div class="val '+(vc||'pos')+'">'+v+'</div>'+(sub?'<div class="sub">'+sub+'</div>':'')+'</div>';
   const summary='<div class="sec"><h2>Résumé</h2><div class="kpis">'
     +pKpi('Ventes',fmt(st.total))
-    +pKpi('Bénéfice',fmt(st.margin),'marge '+pct+' %')
+    +pKpi('Bénéfice',fmt(st.margin),'marge '+pct+' %',st.margin<0?'neg':'pos')
     +pKpi('Encaissé',fmt(sh.paid))
     +pKpi('À encaisser (crédit)',fmt(sh.due))
     +'</div></div>';
