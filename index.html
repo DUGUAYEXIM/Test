@@ -483,7 +483,7 @@ initPub();
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const COLS=['products','customers','sellers','sales','payments','moves','sections','settings','lots','orders','stores'];
+const COLS=['products','customers','sellers','sales','payments','moves','sections','settings','lots','orders','stores','cashmoves'];
 const S={};COLS.forEach(c=>S[c]=[]);
 let DB=null,USER=null,CAN=true,SYNC={},pending=0,page='home',filt='all',q={stock:'',clients:'',sellers:''};
 let stockSec=null;const NOSEC='Sans section';const secOf=p=>(p.category||'').trim()||NOSEC;
@@ -716,13 +716,13 @@ const val=(root,id)=>root.querySelector('#'+id).value;
 function chip(){const c=$('#chip');if(!DB){c.textContent='Indisponible';c.className='chip bad';return}
 if(pending>0){c.textContent='Enregistrement…';c.className='chip warn'}else if(!COLS.every(k=>SYNC[k])){c.textContent='Chargement…';c.className='chip warn'}else if(!CAN){c.textContent='Lecture seule';c.className='chip warn'}else{c.textContent='Sur l’appareil ✓';c.className='chip'}}
 /* ---------- pages ---------- */
-const TITLES={reqs:'Demandes vendeurs',vinv:'Inventaire par magasin',orders:'Commandes & entrepôt',lots:'Commandes & lots',home:'Accueil',dash:'Tableau de bord',stock:'Stock',credits:'Crédits',more:'Plus',clients:'Clients',sellers:'Vendeurs',backup:'Sauvegarde',history:'Historique des ventes'};
+const TITLES={wallets:'Mes comptes',reqs:'Demandes vendeurs',vinv:'Inventaire par magasin',orders:'Commandes & entrepôt',lots:'Commandes & lots',home:'Accueil',dash:'Tableau de bord',stock:'Stock',credits:'Crédits',more:'Plus',clients:'Clients',sellers:'Vendeurs',backup:'Sauvegarde',history:'Historique des ventes'};
 function go(p){if(p==='stock')stockSec=null;page=p;render()}
 const REQ={list:[],unsub:null,known:null,busy:false,err:''};
-function render(){const k=calc();$('#title').textContent=(page==='stock'&&stockSec!=null)?stockSec:TITLES[page];$('#back').style.display=(['clients','sellers','backup','history','dash','lots','orders','vinv','reqs'].includes(page)||(page==='stock'&&stockSec!=null))?'block':'none';
-document.querySelectorAll('#tabs [data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===(['clients','sellers','backup','history','dash','lots','orders','vinv','reqs'].includes(page)?'more':page)));
+function render(){const k=calc();$('#title').textContent=(page==='stock'&&stockSec!=null)?stockSec:TITLES[page];$('#back').style.display=(['clients','sellers','backup','history','dash','lots','orders','vinv','reqs','wallets'].includes(page)||(page==='stock'&&stockSec!=null))?'block':'none';
+document.querySelectorAll('#tabs [data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===(['clients','sellers','backup','history','dash','lots','orders','vinv','reqs','wallets'].includes(page)?'more':page)));
 const v=$('#view');const focus=document.activeElement&&document.activeElement.id,pos=document.activeElement&&document.activeElement.selectionStart;
-v.innerHTML=({home:k=>heroHTML()+(typeof reqBannerHTML==='function'?reqBannerHTML():'')+pHome(k),reqs:()=>(typeof pRequests==='function'?pRequests():''),dash:()=>pDash(),stock:pStock,credits:pCredits,more:pMore,clients:pClients,sellers:()=>pSellers(),backup:pBackup,history:pHistory,lots:()=>pLots(),orders:()=>pOrders(),vinv:()=>pVInv()})[page](k);
+v.innerHTML=({home:k=>heroHTML()+(typeof reqBannerHTML==='function'?reqBannerHTML():'')+pHome(k),reqs:()=>(typeof pRequests==='function'?pRequests():''),dash:()=>pDash(),stock:pStock,credits:pCredits,more:pMore,clients:pClients,sellers:()=>pSellers(),backup:pBackup,history:pHistory,lots:()=>pLots(),orders:()=>pOrders(),vinv:()=>pVInv(),wallets:()=>pWallets()})[page](k);
 if(focus){const el=document.getElementById(focus);if(el&&v.contains(el)){el.focus();try{el.setSelectionRange(pos,pos)}catch(e){}}}chip()}
 let hseller='',lastSeller='';
 const dlong=d=>{try{return new Date(d+'T12:00:00').toLocaleDateString(LANG==='es'?'es-CO':'fr-CA',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}catch(e){return d}};
@@ -801,7 +801,7 @@ function pCredits(k){
  }).join('');
  return head+cards;
 }
-function pMore(){return `<button class="item" data-tab="reqs"><span style="font-size:24px">🔔</span><div class="grow"><div class="t">Demandes des vendeurs</div><div class="muted sm">${REQ.list.filter(r=>r.status==='pending').length} en attente</div></div>›</button><button class="item" data-tab="history"><span style="font-size:24px">🧾</span><div class="grow"><div class="t">Historique des ventes</div><div class="muted sm">Voir et annuler une vente</div></div>›</button><button class="item" data-tab="clients"><span style="font-size:24px">👥</span><div class="grow"><div class="t">Clients</div><div class="muted sm">${S.customers.length} client(s)</div></div>›</button>
+function pMore(){return `<button class="item" data-tab="reqs"><span style="font-size:24px">🔔</span><div class="grow"><div class="t">Demandes des vendeurs</div><div class="muted sm">${REQ.list.filter(r=>r.status==='pending').length} en attente</div></div>›</button><button class="item" data-tab="wallets"><span style="font-size:24px">👛</span><div class="grow"><div class="t">Mes comptes</div><div class="muted sm">Nequi, Bancolombia, cash : solde, entrées et dépenses</div></div>›</button><button class="item" data-tab="history"><span style="font-size:24px">🧾</span><div class="grow"><div class="t">Historique des ventes</div><div class="muted sm">Voir et annuler une vente</div></div>›</button><button class="item" data-tab="clients"><span style="font-size:24px">👥</span><div class="grow"><div class="t">Clients</div><div class="muted sm">${S.customers.length} client(s)</div></div>›</button>
 <button class="item" data-tab="sellers"><span style="font-size:24px">🧑‍💼</span><div class="grow"><div class="t">Vendeurs</div><div class="muted sm">${S.sellers.length} vendeur(s)</div></div>›</button>
 <button class="item" data-tab="dash"><span style="font-size:24px">📊</span><div class="grow"><div class="t">Tableau de bord</div><div class="muted sm">Résultats, graphiques, rapport trimestriel</div></div>›</button><button class="item" data-tab="vinv"><span style="font-size:24px">🧑‍💼</span><div class="grow"><div class="t">Inventaire par magasin</div><div class="muted sm">Qui a quel article, et où</div></div>›</button><button class="item" data-tab="orders"><span style="font-size:24px">🛒</span><div class="grow"><div class="t">Achats : commandes, entrepôt, boîtes</div><div class="muted sm">${S.orders.filter(o=>!o.deleted).length} commande(s)</div></div>›</button><button class="item" data-act="catalogue"><span style="font-size:24px">🛍️</span><div class="grow"><div class="t">Boutique en ligne</div><div class="muted sm">Publier les produits, prix et stock sur la boutique</div></div>›</button><button class="item" data-act="archive"><span style="font-size:24px">📦</span><div class="grow"><div class="t">Produits archivés</div><div class="muted sm">${S.products.filter(p=>p.archived).length} produit(s) à racheter plus tard</div></div>›</button><button class="item" data-act="rates"><span style="font-size:24px">💱</span><div class="grow"><div class="t">Taux de change</div><div class="muted sm">1 CAD = ${rate('CAD')} COP · 1 USD = ${rate('USD')} COP</div></div>›</button><button class="item" data-tab="backup"><span style="font-size:24px">☁️</span><div class="grow"><div class="t">Sauvegarde</div><div class="muted sm">Exporter, importer, restaurer</div></div>›</button>`}
 function pClients(k){const t=q.clients.toLowerCase();const arr=S.customers.filter(c=>(c.name+' '+(c.phone||'')).toLowerCase().includes(t)).sort(byName);
@@ -967,19 +967,19 @@ const hist=pays.length?'<h3 style="margin-top:22px">Paiements reçus</h3><div cl
 sheet('Encaisser · '+name,
  '<div class="card" style="text-align:center;padding:20px 18px"><div class="muted sm" style="font-weight:700;letter-spacing:.12em;text-transform:uppercase">'+esc(name)+' doit</div><div style="font-family:var(--serif);font-size:34px;color:var(--rose);margin:6px 0 4px">'+fmt(total)+'</div><div class="muted sm">Déjà payé : '+fmt(paidT)+'</div></div>'
  +wa(key,total)
- +'<label for="pa">Combien reçois-tu maintenant ?</label><input id="pa" type="number" inputmode="numeric" min="1" placeholder="0" style="font-size:22px;font-weight:700;text-align:center">'
+ +'<label>Mode de paiement reçu</label>'+pmSegHTML()+'<label for="pa">Combien reçois-tu maintenant ?</label><input id="pa" type="number" inputmode="numeric" min="1" placeholder="0" style="font-size:22px;font-weight:700;text-align:center">'
  +'<button class="btn block" id="all" style="margin-top:10px">Tout payer ('+fmt(total)+')</button>'
  +'<h3 style="margin-top:22px">Achats non payés</h3>'+items+hist,
  CAN?'<button class="btn primary block" id="ok" style="min-height:54px;font-size:17px">Confirmer le paiement</button>':'',
  (el,close)=>{
-  el.querySelector('#all').onclick=()=>{el.querySelector('#pa').value=total};
+  pmWire(el);el.querySelector('#all').onclick=()=>{el.querySelector('#pa').value=total};
   const ok=el.querySelector('#ok');
   if(ok)ok.onclick=()=>{
    if(!guard())return;
    let a=r2(val(el,'pa'));
    if(!(a>0))return info('Entre un montant valide.');
    if(a>total)return info('Le montant dépasse le solde ('+fmt(total)+').');
-   for(const s of open){if(a<=0)break;const x=Math.min(a,k.bal(s));setDoc('payments',nid('PAY'),{saleId:s.id,customerId:s.customerId||null,amount:x,date:today(),createdAt:Date.now()});a=r2(a-x)}
+   for(const s of open){if(a<=0)break;const x=Math.min(a,k.bal(s));setDoc('payments',nid('PAY'),{saleId:s.id,customerId:s.customerId||null,amount:x,date:today(),createdAt:Date.now(),method:pmGet(el)});a=r2(a-x)}
    close();toast('Paiement enregistré');
   };
  });
@@ -991,8 +991,8 @@ sheet('Nouvelle vente',`<div class="seg" id="kind"><button data-k="cash" class="
 <label for="cu">Client</label><select id="cu"><option value="">Client comptant</option>${S.customers.slice().sort(byName).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
 <label for="sl">Vendeur</label><select id="sl"><option value="">Moi (sans vendeur)</option>${S.sellers.slice().sort(byName).map(v=>`<option value="${esc(v.id)}"${v.id===slr?' selected':''}>${esc(v.name)}</option>`).join('')}</select>
 <label for="ps">Ajouter un produit</label><div class="row"><input id="ps" type="search" placeholder="Rechercher…" autocomplete="off"><button type="button" class="btn fix" id="scs" aria-label="Scanner">📷</button></div><div class="chips" id="schips" style="margin-top:8px"></div><div id="res" style="margin-top:8px"></div>
-<h3 style="margin-top:16px">Panier</h3><div id="cart"></div>`,`<div class="row" style="margin-bottom:10px"><div><small class="muted">Total</small><div style="font-size:22px;font-weight:800" id="tot">0 COP</div></div><div id="paidbox"></div></div><button class="btn primary block" id="ok">Valider la vente</button>`,(el,close)=>{
-const total=()=>cart.reduce((a,l)=>a+l.qty*l.price,0);
+<label>Mode de paiement reçu</label>${pmSegHTML()}<h3 style="margin-top:16px">Panier</h3><div id="cart"></div>`,`<div class="row" style="margin-bottom:10px"><div><small class="muted">Total</small><div style="font-size:22px;font-weight:800" id="tot">0 COP</div></div><div id="paidbox"></div></div><button class="btn primary block" id="ok">Valider la vente</button>`,(el,close)=>{
+pmWire(el);const total=()=>cart.reduce((a,l)=>a+l.qty*l.price,0);
 let secSel=null;
 const drawChips=()=>{const hd=el.querySelector('#schips');if(!secSel){hd.innerHTML='';return}const lbl=secSel==='__all__'?'Tous les produits':(secSel===NOSEC?'Sans section':secSel);hd.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center"><button class="btn" data-ssec="" style="margin:0;padding:8px 12px;font-size:15px">‹ Sections</button><b>${esc(lbl)}</b></div>`};
 const drawRes=()=>{const t=val(el,'ps').toLowerCase().trim();const res=el.querySelector('#res');
@@ -1020,7 +1020,7 @@ const kk=calc();const short=cart.filter(l=>l.qty>kk.stock(S.products.find(p=>p.i
 const inv=nid('FAC');let left=paid;const now=Date.now();
 for(const l of cart){const sid=nid('VTE');const tl=r2(l.qty*l.price);const p=S.products.find(x=>x.id===l.pid);
 setDoc('sales',sid,{invoice:inv,date:today(),customerId:cid||null,productId:l.pid,productName:l.name,qty:l.qty,unitPrice:l.price,total:tl,kind,sellerId:slr||null,sellerName:(S.sellers.find(v=>v.id===slr)||{}).name||'',costCOP:r2(unitCostOf(p)*l.qty),createdAt:now});
-const x=Math.min(left,tl);if(x>0){setDoc('payments',nid('PAY'),{saleId:sid,customerId:cid||null,amount:x,date:today(),createdAt:now});left=r2(left-x)}}
+const x=Math.min(left,tl);if(x>0){setDoc('payments',nid('PAY'),{saleId:sid,customerId:cid||null,amount:x,date:today(),createdAt:now,method:pmGet(el)});left=r2(left-x)}}
 close();toast('Vente enregistrée · '+fmt(T))};drawChips();drawRes();drawCart()})}
 /* ---------- sections, combos ---------- */
 const RATE_DEF={CAD:2500};
@@ -3062,4 +3062,89 @@ updateGate=function(){};
   });
 })();
 </script>
+<script>
+/* ---------- Mes comptes : Nequi, Bancolombia, Cash (solde + entrées/sorties) ---------- */
+const WALLETS=[{k:'nequi',n:'Nequi',i:'📱'},{k:'bancolombia',n:'Bancolombia',i:'🏦'},{k:'cash',n:'Cash',i:'💵'}];
+const wName=k=>(WALLETS.find(w=>w.k===k)||WALLETS[2]).n;
+const wAcc=m=>(m==='nequi'||m==='bancolombia')?m:'cash';
+let wFilt='all';
+/* Choix du mode de paiement (utilisé dans l’encaissement et la vente comptant) */
+function pmSegHTML(){return '<div class="seg" id="pmeth" style="margin-bottom:10px"><button type="button" data-m="cash" class="on">Cash</button><button type="button" data-m="nequi">Nequi</button><button type="button" data-m="bancolombia">Bancolombia</button></div>'}
+function pmWire(el){el.querySelectorAll('#pmeth button').forEach(b=>b.onclick=()=>el.querySelectorAll('#pmeth button').forEach(x=>x.classList.toggle('on',x===b)))}
+function pmGet(el){const b=el.querySelector('#pmeth button.on');return b?b.dataset.m:'cash'}
+/* Tous les mouvements : paiements clients + entrées/dépenses/transferts manuels */
+function wLines(){
+  const L=[];
+  S.payments.forEach(p=>{if(p.voided)return;const c=cust(p.customerId);L.push({id:null,t:p.createdAt||0,d:p.date||'',acc:wAcc(p.method),amt:+p.amount||0,sign:1,kind:'client',label:'Paiement client'+(c?' · '+c.name:'')})});
+  S.cashmoves.forEach(m=>{const amt=+m.amount||0,t=m.createdAt||0,d=m.date||'';
+    if(m.type==='transfer'){
+      L.push({id:m.id,t,d,acc:m.from,amt,sign:-1,kind:'transfer',label:'Transfert vers '+wName(m.to)});
+      L.push({id:m.id,t,d,acc:m.to,amt,sign:1,kind:'transfer',label:'Transfert de '+wName(m.from)});
+    }else{
+      L.push({id:m.id,t,d,acc:m.account,amt,sign:m.type==='out'?-1:1,kind:m.type,label:m.label||(m.type==='out'?'Dépense':'Entrée')});
+    }
+  });
+  return L;
+}
+/* Par compte : reçu des clients, autres entrées, sorties, solde */
+function wSums(L){
+  const r={};WALLETS.forEach(w=>r[w.k]={clients:0,other:0,out:0,bal:0});
+  L.forEach(x=>{const s=r[x.acc];if(!s)return;
+    if(x.sign>0){if(x.kind==='client')s.clients+=x.amt;else s.other+=x.amt}else s.out+=x.amt;
+    s.bal+=x.sign*x.amt;});
+  return r;
+}
+function pWallets(){
+  const L=wLines(),s=wSums(L);
+  const tot=WALLETS.reduce((a,w)=>a+s[w.k].bal,0);
+  const allClients=WALLETS.reduce((a,w)=>a+s[w.k].clients,0);
+  const allOut=WALLETS.reduce((a,w)=>a+s[w.k].out,0);
+  const cards=WALLETS.map(w=>{const x=s[w.k];return `<div class="card" style="margin:0 0 10px;padding:14px 16px"><div class="row" style="justify-content:space-between;align-items:center"><div style="font-weight:700;font-size:17px">${w.i} ${w.n}</div><div style="font-size:20px;font-weight:800;color:${x.bal<0?'var(--rose)':'var(--green)'}">${fmt(x.bal)}</div></div><div class="muted sm" style="margin-top:8px;line-height:1.7">Reçu des clients : <b>${fmt(x.clients)}</b><br>Autres entrées : <b>${fmt(x.other)}</b><br>Dépenses / sorties : <b>${fmt(x.out)}</b></div></div>`}).join('');
+  const actions=CAN?`<div class="row" style="gap:8px;margin:0 0 14px"><button class="btn primary" data-wact="in" style="flex:1">＋ Entrée</button><button class="btn" data-wact="out" style="flex:1">− Dépense</button><button class="btn" data-wact="transfer" style="flex:1">⇄ Transfert</button></div>`:'';
+  const shown=L.filter(x=>wFilt==='all'||x.acc===wFilt).sort((a,b)=>String(b.d).localeCompare(String(a.d))||b.t-a.t).slice(0,60);
+  const seg=[['all','Tous'],...WALLETS.map(w=>[w.k,w.n])].map(([k,n])=>`<button type="button" data-wf="${k}" class="${wFilt===k?'on':''}">${n}</button>`).join('');
+  const rows=shown.map(x=>`<div class="hist" style="padding:12px 0"><div style="flex:1;min-width:0"><div style="font-weight:650">${esc(x.label)}</div><div class="muted sm">${esc(dlong(x.d))} · ${esc(wName(x.acc))}</div></div><div style="text-align:right;flex:none;display:flex;align-items:center;gap:8px"><b style="color:${x.sign>0?'var(--green)':'var(--rose)'}">${x.sign>0?'+':'−'}${fmt(x.amt)}</b>${x.id&&CAN?`<button class="btn" data-wact="del" data-wid="${esc(x.id)}" style="padding:6px 10px;margin:0" aria-label="Supprimer">🗑</button>`:''}</div></div>`).join('');
+  return `<div class="kpis k3" style="margin:0 0 12px"><div class="kpi"><small>Total disponible</small><b>${fmt(tot)}</b></div><div class="kpi"><small>Reçu des clients</small><b style="color:var(--green)">${fmt(allClients)}</b></div><div class="kpi"><small>Dépensé</small><b>${fmt(allOut)}</b></div></div>`
+    +`<p class="muted sm" style="margin:0 0 12px">Les paiements des clients s’ajoutent automatiquement au compte choisi. Les achats et dépenses se retirent du compte choisi.</p>`
+    +cards+actions
+    +`<h3 style="margin-top:18px">Historique</h3><div class="seg" style="margin-bottom:10px">${seg}</div>`
+    +(shown.length?`<div class="card" style="padding:6px 18px">${rows}</div>`:'<div class="empty">Aucun mouvement pour le moment.</div>');
+}
+function walletSheet(type,acc){
+  if(!guard())return;
+  const t={in:'Ajouter une entrée',out:'Dépense / achat',transfer:'Transfert entre comptes'}[type];
+  const opts=sel=>WALLETS.map(w=>`<option value="${w.k}"${w.k===sel?' selected':''}>${w.i} ${w.n}</option>`).join('');
+  const a0=acc||'cash',a1=WALLETS.find(w=>w.k!==a0).k;
+  const fields=type==='transfer'
+    ?`<label for="wfrom">Depuis</label><select id="wfrom">${opts(a0)}</select><label for="wto">Vers</label><select id="wto">${opts(a1)}</select>`
+    :`<label for="wacc">Compte</label><select id="wacc">${opts(a0)}</select><label for="wlbl">${type==='in'?'D’où vient cet argent ?':'Pour quoi ?'}</label><input id="wlbl" placeholder="${type==='in'?'Ex : dépôt, vente spéciale…':'Ex : achat de produits, transport…'}">`;
+  const hint=type==='in'?'Pour ajouter de l’argent qui n’est pas un paiement client.':type==='out'?'Retire le montant du compte choisi (achat d’articles, transport, etc.).':'Déplace de l’argent d’un compte à l’autre (ex. retrait cash vers Bancolombia). Le total ne change pas.';
+  sheet(t,`<p class="muted sm" style="margin-top:0">${hint}</p>${fields}<label for="wamt">Montant (COP)</label><input id="wamt" type="number" inputmode="numeric" min="1" placeholder="0" style="font-size:22px;font-weight:700;text-align:center">`,
+  `<button class="btn primary block" id="wok" style="min-height:54px;font-size:17px">Enregistrer</button>`,
+  (el,close)=>{
+    el.querySelector('#wok').onclick=async()=>{
+      if(!guard())return;
+      const a=r2(val(el,'wamt'));
+      if(!(a>0))return info('Entre un montant valide.');
+      const mv={type,amount:a,date:today(),createdAt:Date.now()};
+      if(type==='transfer'){const f=val(el,'wfrom'),to=val(el,'wto');if(f===to)return info('Choisis deux comptes différents.');Object.assign(mv,{from:f,to})}
+      else{mv.account=val(el,'wacc');mv.label=(val(el,'wlbl')||'').trim()||(type==='in'?'Entrée':'Dépense')}
+      if(type==='out'||type==='transfer'){
+        const src=type==='out'?mv.account:mv.from;const bal=wSums(wLines())[src].bal;
+        if(a>bal&&!await ask('Ce compte n’a pas assez d’argent (solde : '+fmt(bal)+'). Continuer quand même ?','Continuer'))return;
+      }
+      setDoc('cashmoves',nid('MV'),mv);close();toast('Enregistré');
+    };
+  });
+}
+document.addEventListener('click',async e=>{
+  if(e.target.closest('.sheetbg'))return;
+  const f=e.target.closest('[data-wf]');if(f){wFilt=f.dataset.wf;return render()}
+  const b=e.target.closest('[data-wact]');if(!b)return;
+  const a=b.dataset.wact;
+  if(a==='del'){if(!guard())return;if(await ask('Supprimer ce mouvement ? Le solde sera recalculé.','Supprimer'))updDoc('cashmoves',b.dataset.wid,{deleted:true});return}
+  walletSheet(a);
+});
+</script>
+
 </body></html>
