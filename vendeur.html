@@ -303,7 +303,7 @@ const FIREBASE_CONFIG = {
 const TX = {
   fr:{
     tHome:'Accueil', tStock:'Inventaire', tSell:'Vendre', tClients:'Clients', tReqs:'Demandes',
-    title:{home:'Mon espace',stock:'Inventaire',sell:'Nouvelle vente',reqs:'Mes demandes',clients:'Clients',prod:'Article',profile:'Mon profil'},
+    title:{home:'Mon espace',stock:'Inventaire',sell:'Nouvelle vente',reqs:'Mes demandes',clients:'Clients',prod:'Article',profile:'Ma progression'},
     cardRole:'Vendeur', cardNum:'N° vendeur', live:'Actif', comm:'Commission', hi:'Bonjour',
     lvlTo:'Prochain niveau', lvlMax:'Niveau maximum', xp:'XP',
     goalL:'Objectif du mois', goalDone:'Objectif atteint 🎉', goalLeft:'Reste {x}',
@@ -357,7 +357,7 @@ const TX = {
   },
   es:{
     tHome:'Inicio', tStock:'Inventario', tSell:'Vender', tClients:'Clientes', tReqs:'Pedidos',
-    title:{home:'Mi panel',stock:'Inventario',sell:'Nueva venta',reqs:'Mis pedidos',clients:'Clientes',prod:'Artículo',profile:'Mi perfil'},
+    title:{home:'Mi panel',stock:'Inventario',sell:'Nueva venta',reqs:'Mis pedidos',clients:'Clientes',prod:'Artículo',profile:'Mi progreso'},
     cardRole:'Vendedor', cardNum:'N.º de vendedor', live:'Activo', comm:'Comisión', hi:'Hola',
     lvlTo:'Siguiente nivel', lvlMax:'Nivel máximo', xp:'XP',
     goalL:'Meta del mes', goalDone:'¡Meta alcanzada! 🎉', goalLeft:'Faltan {x}',
@@ -458,6 +458,7 @@ window.addEventListener('popstate', ()=>{
   if(stack.length){ route = stack.pop(); render(true); window.scrollTo({top:0}); }
 });
 function tabGo(p){
+  if(p==='profile'){ go({p:'profile'}, 'push'); return; }
   if(p==='sell'){ go({p:'sell', q:''}, 'tab'); return; }
   if(['home','stock','reqs','clients'].includes(p)) go({p, folder:null, q:''}, 'tab');
 }
@@ -562,11 +563,22 @@ async function shrinkPhoto(file){
   return c.toDataURL('image/jpeg',0.82);
 }
 function viewProfile(){
-  const fr=LANG==='fr', photo=pPhoto||prof.photo||'';
+  const fr=LANG==='fr', s=stats(), lv=levelOf(s.xp), nx=lv.next;
+  const pct=nx?Math.min(100,(s.xp-lv.min)/(nx-lv.min)*100):100;
+  const photo=pPhoto||prof.photo||'';
   const av=photo
-    ?`<img src="${photo}" alt="" style="width:110px;height:110px;border-radius:50%;object-fit:cover;border:2px solid #d9a68a">`
-    :`<div style="width:110px;height:110px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800;color:#17130a;background:linear-gradient(135deg,#f6dccb,#9c6a50)">${esc(initials(me.name))}</div>`;
-  return `<div style="text-align:center;margin:10px 0 18px">${av}<div style="margin-top:10px"><label class="btn" style="display:inline-block;cursor:pointer">📷 ${fr?'Changer la photo':'Cambiar la foto'}<input id="pfile" type="file" accept="image/*" hidden></label></div></div>`
+    ?`<img src="${photo}" alt="" style="width:96px;height:96px;border-radius:50%;object-fit:cover;border:2px solid #d9a68a">`
+    :`<div style="width:96px;height:96px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;color:#17130a;background:linear-gradient(135deg,#f6dccb,#9c6a50)">${esc(initials(me.name))}</div>`;
+  const achs=achievements(s).map(a=>`<div style="display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);opacity:${a.ok?1:.5}"><span style="font-size:22px">${a.icon}</span><div style="flex:1;min-width:0"><b>${esc(a.title)}</b><div class="muted sm">${esc(a.desc)}</div></div><span>${a.ok?'✅':'🔒'}</span></div>`).join('');
+  return `<div style="text-align:center;margin:6px 0 16px">${av}
+      <div style="font-weight:700;font-size:18px;margin-top:8px">${esc(me.name)}</div>
+      <div class="muted sm">${lv.ico} ${esc(lv.name)} · ${num(s.xp)} ${t('xp')}</div>
+      <div class="v-bar" style="margin:10px 0 4px"><i style="width:${pct}%"></i></div>
+      <div class="muted sm">${nx?t('lvlTo')+' · '+num(nx)+' '+t('xp'):t('lvlMax')}</div></div>`
+    +ladderHTML(s.monthTotal)
+    +`<div style="font-weight:700;margin:16px 0 2px">${fr?'Succès':'Logros'}</div>${achs}`
+    +`<div style="font-weight:700;margin:20px 0 10px">${fr?'Mon profil':'Mi perfil'}</div>`
+    +`<div style="text-align:center;margin-bottom:12px"><label class="btn" style="display:inline-block;cursor:pointer">📷 ${fr?'Changer la photo':'Cambiar la foto'}<input id="pfile" type="file" accept="image/*" hidden></label></div>`
     +`<label class="v-lbl">${fr?'Nom':'Nombre'}</label><input class="field" value="${esc(me.name)}" disabled>`
     +`<label class="v-lbl" for="pphone">${fr?'Téléphone':'Teléfono'}</label><input class="field" id="pphone" type="tel" inputmode="tel" autocomplete="off" value="${esc(prof.phone||'')}">`
     +`<p class="hint">${fr?'Le nom et la commission sont gérés par le propriétaire de la boutique.':'El nombre y la comisión los gestiona el propietario de la tienda.'}</p>`
@@ -743,7 +755,7 @@ function viewHome(){
   const motiv=t('motiv'), msg=motiv[new Date().getDate()%motiv.length];
   const pend=mine.filter(r=>r.status==='pending').length;
   return `
-  <section class="scard">
+  <section class="scard" style="cursor:pointer" onclick="tabGo('profile')">
     <div class="sc-top"><span class="sc-brand">ARENITA STARS</span><span class="sc-live">${t('live')}</span></div>
     <div class="sc-mid">
       <div class="sc-mono">${esc(initials(me.name))}</div>
@@ -774,8 +786,6 @@ function viewHome(){
       <div class="muted sm" style="margin-top:4px">${LANG==='fr'?'Prime du palier':'Prima del nivel'} : <b>${cop(bonusOf(s.monthTotal))}</b></div>
     </div>
   </div>
-  ${ladderHTML(s.monthTotal)}
-  <button class="btn block" data-tabgo="profile" style="margin:0 0 12px">👤 ${LANG==='fr'?'Mon profil':'Mi perfil'}</button>
   <div class="v-qa">
     <button class="v-qa-b" data-scan="home"><span>📷</span>${t('qa_scan')}</button>
     <button class="v-qa-b" data-tabgo="sell"><span>＋</span>${t('qa_sell')}</button>
