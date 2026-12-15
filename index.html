@@ -1545,15 +1545,20 @@ const activeStores=()=>S.stores.filter(x=>!x.deleted);
 const storeOf=id=>S.stores.find(x=>x.id===id&&!x.deleted);
 const storePctOf=st=>st&&st.pct!=null&&st.pct!==''?+st.pct:commCfg().storePct;
 const sellerById=id=>S.sellers.find(x=>x.id===id);
-function splitSale(total,cost,sellerPct,storePct){
-  const price=+total||0, c=+cost||0;
-  const profit=price-c;
-  const seller=price*(+sellerPct||0)/100;
-  const rest=Math.max(0,profit-seller);
+// Ordre fixe, appliqué à l'argent ENCAISSÉ (paid) de chaque vente :
+// 1) capital (coût) -> trésor   2) commission vendeuse (plafonnée au bénéfice)   3) bénéfice restant -> magasin / trésor
+function splitSale(total,cost,sellerPct,storePct,paid){
+  const T=+total||0, C=+cost||0;
+  const X=paid==null?T:Math.max(0,Math.min(T,+paid||0));
+  const capital=r2(Math.min(C,X));
+  const profitIn=Math.max(0,X-C);
+  const sellerDue=Math.min(T*(+sellerPct||0)/100,Math.max(0,T-C));
+  const seller=r2(Math.min(sellerDue,profitIn));
+  const rest=r2(profitIn-seller);
   const sp=(storePct==null)?commCfg().storePct:+storePct;
-  const store=rest*sp/100;
-  const treasury=r2(rest-store), capital=r2(Math.max(0,Math.min(c,price)));
-  return {price,cost:c,profit,seller:r2(seller),rest:r2(rest),store:r2(store),treasury,capital,toTreasury:r2(capital+treasury)};
+  const store=r2(rest*sp/100);
+  const treasury=r2(rest-store);
+  return {price:T,cost:C,paid:X,due:r2(T-X),profit:T-C,seller,rest,store,treasury,capital,toTreasury:r2(capital+treasury)};
 }
 function storeOfSale(s){
   const v=s.sellerId?sellerById(s.sellerId):null;
@@ -1562,20 +1567,157 @@ function storeOfSale(s){
   if(p&&p.ownerId&&storeOf(p.ownerId)) return p.ownerId;
   return activeStores()[0]?activeStores()[0].id:'';
 }
+function paidMap(){const m={};S.payments.forEach(p=>{if(!p.voided)m[p.saleId]=(m[p.saleId]||0)+(+p.amount||0)});return m}
+// Chaque vente est calculée deux fois : part déjà encaissée (r) et part totale (full).
+// Crédit = full − r. Même calcul pour les magasins.
+const CALC_K=['price','paid','due','profit','seller','rest','store','treasury','capital','toTreasury'];
+const CALC_CK=['capital','seller','rest','store','treasury','toTreasury'];
 function repartition(from,to){
-  const tot={price:0,profit:0,seller:0,rest:0,store:0,treasury:0,capital:0,toTreasury:0,n:0,stores:{}};
+  const PM=paidMap();
+  const zero=()=>{const o={};CALC_CK.forEach(k=>o[k]=0);return o};
+  const tot={n:0,stores:{},rows:[],cr:zero()}; CALC_K.forEach(k=>tot[k]=0); tot.due=0;
   S.sales.filter(s=>!s.voided&&s.date>=from&&s.date<=to).forEach(s=>{
     const v=s.sellerId?sellerById(s.sellerId):null;
     const sid=storeOfSale(s), st=storeOf(sid);
-    const r=splitSale(s.total,saleCost(s),v?(+v.rate||0):0,storePctOf(st));
-    ['price','profit','seller','rest','store','treasury','capital','toTreasury'].forEach(k=>tot[k]+=r[k]);
+    const T=+s.total||0, cost=saleCost(s), rate=v?(+v.rate||0):0, pct=storePctOf(st);
+    const r=splitSale(T,cost,rate,pct,PM[s.id]||0);
+    const full=splitSale(T,cost,rate,pct,T);
+    CALC_K.forEach(k=>tot[k]+=r[k]);
+    CALC_CK.forEach(k=>tot.cr[k]+=full[k]-r[k]);
     tot.n++;
+    const c=(typeof cust==='function'&&s.customerId)?cust(s.customerId):null;
+    tot.rows.push({date:s.date,invoice:s.invoice||s.id,product:s.productName||'',customer:c?c.name:'',sellerName:v?v.name:'',storeName:st?st.name:'Sans magasin',price:T,paid:r.paid,due:r.due,
+      capital:r.capital,comm:r.seller,store:r.store,treasury:r.treasury,
+      cr:{capital:full.capital-r.capital,comm:full.seller-r.seller,store:full.store-r.store,treasury:full.treasury-r.treasury}});
     const key=sid||'_';
-    const g=tot.stores[key]||(tot.stores[key]={id:sid,name:st?st.name:'Sans magasin',pct:storePctOf(st),price:0,profit:0,seller:0,rest:0,store:0,treasury:0,capital:0,toTreasury:0,n:0,noSeller:0});
-    ['price','profit','seller','rest','store','treasury','capital','toTreasury'].forEach(k=>g[k]+=r[k]);
-    g.n++; if(!v)g.noSeller+=r.price;
+    if(!tot.stores[key]){const init={id:sid,name:st?st.name:'Sans magasin',pct:pct,n:0,noSeller:0,cr:zero()}; CALC_K.forEach(k=>init[k]=0); tot.stores[key]=init}
+    const g=tot.stores[key];
+    CALC_K.forEach(k=>g[k]+=r[k]);
+    CALC_CK.forEach(k=>g.cr[k]+=full[k]-r[k]);
+    g.n++; if(!v)g.noSeller+=T;
   });
   return tot;
+}
+const PRO_CSS=`<style>
+.pro{font-family:"Inter","Helvetica Neue",Helvetica,Arial,sans-serif;color:#111827;background:#f3f4f6;border-radius:16px;padding:20px;margin-bottom:14px;font-variant-numeric:tabular-nums;line-height:1.45;font-size:14px}
+.pro .sec{margin-top:24px}
+.pro .sec:first-child{margin-top:0}
+.pro h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#6b7280;font-weight:600;margin:0 0 10px}
+.pro .note{font-size:13px;color:#6b7280;margin:0 0 12px}
+.pro .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.pro .kpi{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px}
+.pro .kpi .lbl{font-size:12px;color:#6b7280}
+.pro .kpi .val{font-size:22px;font-weight:600;color:#0b1f3a;margin-top:4px}
+.pro .kpi .sub{font-size:12px;color:#6b7280;margin-top:2px}
+.pro .panel{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px 18px}
+.pro .panel-title{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:2px solid #0b1f3a;padding-bottom:8px;margin-bottom:4px}
+.pro .panel-title b{font-size:15px;font-weight:600}
+.pro .panel-title span{font-size:18px;font-weight:600;color:#0b1f3a}
+.pro .line{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #eef0f3}
+.pro .line.sub{padding:6px 0 6px 16px;color:#4b5563;font-size:13px}
+.pro .line.total{font-weight:600;color:#0b1f3a;border-bottom:none;border-top:2px solid #0b1f3a;margin-top:4px;padding-top:10px}
+.pro .check{font-size:12px;margin-top:10px;color:#0f766e}
+.pro .check.bad{color:#b91c1c}
+.pro .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.pro .mt{margin-top:12px}
+.pro .trow{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 1fr 1fr;gap:8px;align-items:baseline;padding:8px 0;border-bottom:1px solid #eef0f3;font-size:13px}
+.pro .trow span:not(:first-child){text-align:right}
+.pro .trow.head{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6b7280;border-bottom:1px solid #d1d5db}
+.pro .trow.total{font-weight:600;color:#0b1f3a;border-top:2px solid #0b1f3a;border-bottom:none}
+.pro .meta{font-size:12px;color:#6b7280}
+.pro .pos{color:#0f766e}
+.pro .neg{color:#b91c1c}
+.pro .btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:14px}
+.pro button{border:1px solid #d1d5db;background:#fff;color:#111827;border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer;min-height:0}
+.pro button:hover{border-color:#0b1f3a}
+.pro .meter{height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;margin-top:10px}
+.pro .meter i{display:block;height:100%;background:#0b1f3a}
+.pro .drow{padding:10px 0;border-bottom:1px solid #eef0f3}
+.pro .drow .t{font-weight:600}
+.pro details summary{cursor:pointer;font-weight:600;color:#0b1f3a;padding:4px 0}
+</style>`;
+function sLine(label,val,cls){return '<div class="line'+(cls?' '+cls:'')+'"><span>'+label+'</span><span>'+fmt(val)+'</span></div>'}
+function tRow(label,e,c,cls){return '<div class="trow'+(cls?' '+cls:'')+'"><span>'+label+'</span><span>'+fmt(e)+'</span><span>'+fmt(c)+'</span><span>'+fmt(e+c)+'</span></div>'}
+function moneySection(title,amount,v,stores){
+  const diff=r2(amount-(v.toTreasury+v.seller+v.store));
+  const ok=Math.abs(diff)<1;
+  return '<div class="panel"><div class="panel-title"><b>'+title+'</b><span>'+fmt(amount)+'</span></div>'
+    +sLine('1 · Capital → trésor',v.capital)
+    +sLine('2 · Commissions vendeuses',v.seller)
+    +sLine('3 · Bénéfice restant',v.rest)
+    +sLine('Magasin · '+pctTxt(stores),v.store,'sub')
+    +sLine('Trésor · '+pctTxt(stores,true),v.treasury,'sub')
+    +sLine('Total trésor',v.toTreasury,'total')
+    +'<div class="check'+(ok?'':' bad')+'">'+(ok?'Contrôle : trésor + vendeuses + magasin = '+fmt(amount):'Écart de '+fmt(diff)+' à vérifier')+'</div></div>';
+}
+function dashMoney(sh){
+  return '<div class="sec"><h2>Qui reçoit quoi</h2>'
+    +'<p class="note">Pour chaque vente : 1) le capital va au trésor, 2) la vendeuse prend sa commission sur le bénéfice, 3) le reste du bénéfice est partagé entre le magasin et le trésor.</p>'
+    +'<div class="grid2">'+moneySection('Encaissé (déjà reçu)',sh.paid,sh,sh.stores)+moneySection('Crédit (à encaisser)',sh.due,sh.cr,sh.stores)+'</div>'
+    +'<div class="kpis mt"><div class="kpi"><div class="lbl">Total pour le trésor une fois tout payé</div><div class="val">'+fmt(sh.toTreasury+sh.cr.toTreasury)+'</div></div></div>'
+    +'</div>';
+}
+function capitalCard(inv,cashIn){
+  const tr=cashIn-inv.invested;
+  return '<div class="sec"><h2>Capital investi</h2>'
+    +'<p class="note">Tout ce qui a été acheté, et où ça se trouve aujourd’hui.</p>'
+    +'<div class="panel">'
+    +sLine('Déjà vendu (coût des ventes)',inv.cogs)
+    +sLine('En stock (au coût)',inv.stockCost)
+    +sLine('En route et entrepôt',inv.routeCost+inv.whCost)
+    +sLine('Capital investi total',inv.invested,'total')
+    +'<div class="mt">'+sLine('Encaissé depuis le début',cashIn)+'</div>'
+    +'<div class="line total '+(tr>=0?'pos':'neg')+'" style="border-top:1px solid #d1d5db"><span>Trésorerie réelle</span><span>'+fmt(tr)+'</span></div>'
+    +'<p class="meta" style="margin:6px 0 0">Encaissé − capital investi. Négatif = l’argent reçu ne couvre pas encore les achats.</p>'
+    +'</div></div>';
+}
+function simCardHTML(inv,cashIn){
+  const all=S.sales.filter(s=>!s.voided).reduce((a,s)=>a+(+s.total||0),0);
+  SIMB={cashIn,rec:Math.max(0,all-cashIn),invested:inv.invested,stockSell:inv.stockSell};
+  const c=simCalc();
+  return '<div class="sec"><h2>Simulation : reprise du capital</h2><div class="panel">'
+    +'<div class="btns"><button data-sim="0,0">Situation actuelle</button><button data-sim="100,0">Créances 100 %</button><button data-sim="100,100">Tout recouvré et vendu</button></div>'
+    +'<label for="simRec" class="meta">Créances recouvrées en plus · <output id="simRecOut">'+SIMS.r+' %</output></label>'
+    +'<input id="simRec" type="range" min="0" max="100" step="1" value="'+SIMS.r+'">'
+    +'<label for="simStk" class="meta" style="display:block;margin-top:10px">Stock vendu (valeur de vente '+fmt(inv.stockSell)+') · <output id="simStkOut">'+SIMS.s+' %</output></label>'
+    +'<input id="simStk" type="range" min="0" max="100" step="1" value="'+SIMS.s+'">'
+    +'<div class="kpis mt"><div class="kpi"><div class="lbl">Encaissé simulé</div><div class="val" id="simEnc">'+fmt(c.tot)+'</div></div><div class="kpi"><div class="lbl">Couverture du capital</div><div class="val" id="simCover">'+Math.round(c.cover)+' %</div></div></div>'
+    +'<div class="meter"><i id="simMeter" style="width:'+c.cover+'%;background:'+(c.tres>=0?'#0f766e':'#b45309')+'"></i></div>'
+    +'<div class="meta" id="simSeuil" style="margin-top:6px;text-align:center">'+(c.need<=0?'Seuil d’équilibre atteint':'Seuil d’équilibre : '+Math.round(c.need)+' % des créances à recouvrer')+'</div>'
+    +'<div class="kpis mt" id="simNetBox"><div class="kpi"><div class="lbl" id="simNetLbl">'+(c.tres<0?'Trésorerie simulée (capital pas encore couvert)':'Trésorerie simulée (capital couvert)')+'</div><div class="val '+(c.tres<0?'neg':'pos')+'" id="simNet">'+fmt(c.tres)+'</div></div></div>'
+    +'</div></div>';
+}
+function storeCardsHTML(storeList,r){
+  if(!storeList.length) return '<p class="note">Aucune vente sur cette période.</p>';
+  return '<div class="grid2">'+storeList.map(g=>{
+    const sellers=S.sellers.filter(v=>!v.deleted&&v.storeId===g.id).map(v=>({v,d:commissionData(v,r.from,r.to)}));
+    const sellerLines=sellers.length?sellers.map(({v,d})=>'<div class="line"><span>'+esc(v.name)+' <span class="meta">· '+d.rows.length+' vente(s) · '+(+v.rate||0)+' %</span></span><span>'+fmt(d.commission)+'</span></div>').join(''):'<p class="meta">Aucun vendeur dans ce magasin.</p>';
+    const cr=g.cr;
+    return '<div class="panel">'
+      +'<div class="panel-title"><b>'+esc(g.name)+'</b><span style="font-size:13px;font-weight:500;color:#6b7280">part magasin '+g.pct+' %</span></div>'
+      +'<p class="meta" style="margin:6px 0 10px">Ventes '+fmt(g.price)+' · encaissé '+fmt(g.paid)+' · crédit '+fmt(g.due)+'</p>'
+      +'<div class="trow head"><span></span><span>Encaissé</span><span>Crédit</span><span>Total</span></div>'
+      +tRow('1 · Capital → trésor',g.capital,cr.capital)
+      +tRow('2 · Vendeuses',g.seller,cr.seller)
+      +tRow('Magasin · '+g.pct+' %',g.store,cr.store)
+      +tRow('Trésor · '+(100-g.pct)+' %',g.treasury,cr.treasury)
+      +tRow('Total trésor',g.toTreasury,cr.toTreasury,'total')
+      +'<div class="mt"><div class="meta" style="text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">Commissions vendeuses</div>'+sellerLines+'</div>'
+      +'</div>';
+  }).join('')+'</div>';
+}
+function detailCard(sh){
+  if(!sh.rows.length) return '';
+  const rows=sh.rows.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,200);
+  const row=r=>'<div class="drow">'
+    +'<div style="display:flex;justify-content:space-between;gap:10px"><span class="t">'+esc(r.product||'Vente')+'</span><span class="meta">'+esc(r.date)+' · '+esc(r.invoice)+'</span></div>'
+    +'<div class="meta">'+esc(r.customer||'Comptant')+' · vendeuse : '+esc(r.sellerName||'aucune')+' · magasin : '+esc(r.storeName)+'</div>'
+    +'<div class="meta">Vente '+fmt(r.price)+' · encaissé '+fmt(r.paid)+(r.due>0?' · crédit '+fmt(r.due):'')+'</div>'
+    +'<div style="font-size:13px;margin-top:4px">Encaissé : capital '+fmt(r.capital)+' · vendeuse '+fmt(r.comm)+' · magasin '+fmt(r.store)+' · trésor '+fmt(r.treasury)+'</div>'
+    +(r.due>0?'<div style="font-size:13px;margin-top:2px;color:#b45309">Crédit : capital '+fmt(r.cr.capital)+' · vendeuse '+fmt(r.cr.comm)+' · magasin '+fmt(r.cr.store)+' · trésor '+fmt(r.cr.treasury)+'</div>':'')
+    +'</div>';
+  return '<div class="sec"><details><summary>Détail vente par vente ('+sh.n+')</summary>'
+    +'<div class="panel" style="margin-top:8px">'+rows.map(row).join('')+(sh.n>200?'<p class="meta">Affichage limité aux 200 dernières ventes.</p>':'')+'</div></details></div>';
 }
 // Pourcentages affichés = ceux de chaque magasin (une seule source). Plusieurs taux : fourchette.
 function pctTxt(stores,complement){
@@ -1675,56 +1817,30 @@ function pDash(){
   const sh=repartition(r.from,r.to);
   const inv=investBreakdown();
   const cashIn=S.payments.filter(p=>!p.voided).reduce((a,p)=>a+(+p.amount||0),0);
-  const pos=v=>v>=0?'#8fb996':'#e8858a';
-  const cy=new Date().getFullYear(); const years=Array.from({length:cy+5-2020+1},(_,i)=>2020+i);
   const pct=st.total?Math.round(st.margin/st.total*100):0;
-  // Ventes par vendeur (période), et ventes du magasin
-  const per=S.sellers.filter(v=>!v.deleted).map(v=>({v,d:commissionData(v,r.from,r.to)})).sort((a,b)=>b.d.commission-a.d.commission);
-  const storeSales=S.sales.filter(s=>!s.voided&&inRange(s.date,r)&&!s.sellerId);
-  const storeTotal=storeSales.reduce((a,s)=>a+(+s.total||0),0), storeCost=storeSales.reduce((a,s)=>a+saleCost(s),0);
   const storeList=Object.values(sh.stores).sort((x,y)=>y.profit-x.profit);
-  const storeCards=storeList.length?storeList.map(g=>{
-    const sellers=S.sellers.filter(v=>!v.deleted&&v.storeId===g.id).map(v=>({v,d:commissionData(v,r.from,r.to)}));
-    const sellerLines=sellers.length?sellers.map(({v,d})=>dmRow(esc(v.name)+' <span class="muted sm">· '+d.rows.length+' vente(s)</span>',fmt(d.commission),'Ventes '+fmt(d.total)+' · part '+(+v.rate||0)+' % du prix',pos(d.commission))).join(''):'<div class="muted sm" style="padding:6px 0">Aucun vendeur dans ce magasin.</div>';
-    return '<div class="card" style="margin-bottom:12px"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:16px">'+esc(g.name)+'</b><span class="muted sm">part magasin '+g.pct+' %</span></div>'
-      +'<div class="kpis" style="margin:10px 0 6px"><div class="kpi"><small>Ventes</small><b style="font-size:16px">'+fmt(g.price)+'</b></div><div class="kpi"><small>Bénéfice</small><b style="font-size:16px;color:'+pos(g.profit)+'">'+fmt(g.profit)+'</b></div></div>'
-      +dmRow('Vendeuses',fmt(g.seller),'Parts des vendeurs de ce magasin')
-      +dmRow('Magasin doit recevoir · '+g.pct+' %',fmt(g.store),g.noSeller?'Dont ventes sans vendeur : '+fmt(g.noSeller):'Sur le reste',pos(g.store))
-      +dmRow('Capital investi → trésor',fmt(g.capital),'Coût des ventes, séparé du bénéfice')+dmRow('Trésor (bénéfice) · '+(100-g.pct)+' %',fmt(g.treasury),'Sur le reste')+dmRow('Total pour le trésor',fmt(g.toTreasury),'Capital + part du bénéfice')
-      +'<div style="margin-top:8px"><div class="muted sm" style="margin-bottom:4px">Commissions des vendeurs</div>'+sellerLines+'</div></div>';
-  }).join(''):'<div class="muted sm">Aucune vente sur cette période.</div>';
-  const sellersCard='<div style="margin-bottom:4px"><h3 style="margin:0 0 10px">Par magasin</h3>'+storeCards+'</div>';
   const top=groupSum(periodSales(r),s=>s.productName||'?',s=>+s.total||0).slice(0,5);
   const secs=groupSum(periodSales(r),s=>{const p=S.products.find(x=>x.id===s.productId);return p?secOf(p):'Autre'},s=>+s.total||0);
+  const cy=new Date().getFullYear(); const years=Array.from({length:cy+5-2020+1},(_,i)=>2020+i);
   const years2=years.map(y=>'<option value="'+y+'"'+(y===yr?' selected':'')+'>'+y+'</option>').join('');
   const header='<div class="card"><div class="row"><div><label for="dfrom">Du</label><input id="dfrom" type="date" value="'+esc(RPT.from)+'"></div><div><label for="dto">Au</label><input id="dto" type="date" value="'+esc(RPT.to)+'"></div></div>'
     +'<div class="chips" style="margin-top:8px"><button data-dpre="m">Ce mois</button><button data-dpre="q">Ce trimestre</button><button data-dpre="y">Cette année</button></div>'
     +'<label for="dyear" style="margin-top:8px">Ou choisir une année</label><select id="dyear">'+years2+'</select>'
     +'<p class="muted sm" style="margin:10px 0 0">'+esc(r.label)+' · '+st.count+' vente(s). Les ventes annulées sont exclues.</p></div>';
-  const hero='<div class="card" style="margin-bottom:14px"><h3 style="margin:0">Résumé de la période</h3><div class="kpis" style="margin:12px 0 0"><div class="kpi"><small>Ventes</small><b style="font-size:19px">'+fmt(st.total)+'</b></div><div class="kpi"><small>Bénéfice</small><b style="font-size:19px;color:'+pos(st.margin)+'">'+fmt(st.margin)+'</b><div class="muted sm">marge '+pct+' %</div></div></div>'
-    +'<div class="kpis" style="margin:0"><div class="kpi"><small>Encaissé</small><b style="font-size:19px">'+fmt(st.pays)+'</b></div><div class="kpi"><small>À recevoir (clients)</small><b style="font-size:19px">'+fmt(st.owed)+'</b></div></div></div>';
-  const split='<div class="card" style="margin-bottom:14px"><h3 style="margin:0">Où va l’argent des ventes</h3><div class="muted sm" style="margin:4px 0 6px">D’abord le capital (coût des produits) revient au trésor, séparément. Ensuite le bénéfice (prix − coût) est partagé.</div>'
-    +dmRow('1. Capital investi → trésor',fmt(sh.capital),'Coût des produits vendus, séparé du bénéfice')
-    +dmRow('2. Bénéfice (prix − coût)',fmt(sh.profit),'Avant les vendeuses',pos(sh.profit))
-    +dmRow('   − Vendeuses',fmt(sh.seller),'% du prix, selon le taux de chaque vendeuse')
-    +dmRow('   = Reste à partager',fmt(sh.rest),'Jamais négatif : une perte ne donne rien aux autres')
-    +dmRow('   Magasins · '+pctTxt(sh.stores),fmt(sh.store),'Doivent recevoir · sur le reste',pos(sh.store))
-    +dmRow('   Trésor (bénéfice) · '+pctTxt(sh.stores,true),fmt(sh.treasury),'Sur le reste',pos(sh.treasury))
-    +dmRow('= Total pour le trésor',fmt(sh.toTreasury),'Capital + part du bénéfice',pos(sh.toTreasury))
-    +'<p class="muted sm" style="margin:8px 0 0">Si certaines ventes sont en perte, « Reste » peut être différent de « Bénéfice − Vendeuses » : c’est normal, rien ne tombe dans le négatif.</p></div>';
-  const invCard=dmCard('Argent en jeu','Tout ce qui a été acheté, et où ça se trouve',
-      dmRow('Encaissé (depuis le début)',fmt(cashIn),'Paiements reçus des clients')
-     +dmRow('Capital investi (total acheté)',fmt(inv.invested),'= vendu + en stock + en route + entrepôt')
-     +dmRow('  · Déjà vendu (coût des ventes)',fmt(inv.cogs),inv.undetailed?inv.undetailed+' vente(s) sans détail par article, coût inclus':'Coût enregistré sur chaque vente')
-     +dmRow('  · En stock (au coût)',fmt(inv.stockCost),inv.stockQty+' u. · valeur de vente '+fmt(inv.stockSell)+(inv.low?' · <span style="color:#e8858a">'+inv.low+' en stock bas</span>':''))
-     +dmRow('  · En route + entrepôt',fmt(inv.routeCost+inv.whCost),(inv.routeQty+inv.whQty)+' u.')
-     +dmRow('Trésorerie réelle',fmt(cashIn-inv.invested),'Encaissé − capital investi. Négatif = l’argent reçu ne couvre pas encore les achats',pos(cashIn-inv.invested))
-     +dmRow('À recevoir (clients)',fmt(S.sales.filter(s=>!s.voided).reduce((a,s)=>a+(+s.total||0),0)-cashIn),'Ventes à crédit pas encore payées'));
-  const body=bilanHTML(st,sh,inv,cashIn)+sellersCard
-    +'<div class="card" style="margin-bottom:14px"><h3>Ventes et marge par mois ('+yr+')</h3>'+groupSVG(MOIS,[{n:'Ventes',c:'#c9957a',v:monthlySeries(yr).map(m=>m.total)},{n:'Marge',c:'#8fb996',v:monthlySeries(yr).map(m=>m.margin)}])+'</div>'
+  const pKpi=(l,v,sub)=>'<div class="kpi"><div class="lbl">'+l+'</div><div class="val">'+v+'</div>'+(sub?'<div class="sub">'+sub+'</div>':'')+'</div>';
+  const summary='<div class="sec"><h2>Résumé</h2><div class="kpis">'
+    +pKpi('Ventes',fmt(st.total))
+    +pKpi('Bénéfice',fmt(st.margin),'marge '+pct+' %')
+    +pKpi('Encaissé',fmt(sh.paid))
+    +pKpi('À encaisser (crédit)',fmt(sh.due))
+    +'</div></div>';
+  const report='<div class="pro">'+PRO_CSS+summary+dashMoney(sh)+capitalCard(inv,cashIn)+simCardHTML(inv,cashIn)
+    +'<div class="sec"><h2>Par magasin</h2>'+storeCardsHTML(storeList,r)+'</div>'
+    +detailCard(sh)+'</div>';
+  const charts='<div class="card" style="margin-bottom:14px"><h3>Ventes et marge par mois ('+yr+')</h3>'+groupSVG(MOIS,[{n:'Ventes',c:'#c9957a',v:monthlySeries(yr).map(m=>m.total)},{n:'Marge',c:'#8fb996',v:monthlySeries(yr).map(m=>m.margin)}])+'</div>'
     +'<div class="card" style="margin-bottom:14px"><h3>Ventes par section</h3>'+hbars(secs)+'</div>'
     +'<div class="card" style="margin-bottom:14px"><h3>Top 5 produits</h3>'+hbars(top)+'</div>';
-  return header+body+'<button class="btn primary block" data-act="report">📄 Rapport trimestriel (Excel)</button>';
+  return header+report+charts+'<button class="btn primary block" data-act="report">📄 Rapport trimestriel (Excel)</button>';
 }
 /* ---------- Bilan : cartes par section + simulation interactive (données de l'app) ---------- */
 const SIMS={r:0,s:0}; let SIMB=null;
@@ -1768,29 +1884,13 @@ function bilanHTML(st,sh,inv,cashIn){
     <div class="muted sm" style="text-align:center">Ventes de la période · ${st.count} vente(s)</div>
     <div class="kpis" style="margin:14px 0 0"><div class="kpi"><small>Coût des ventes</small><b>${fmt(st.total-st.margin)}</b></div><div class="kpi"><small>Bénéfice brut</small><b style="color:var(--green)">${fmt(st.margin)}</b><div class="muted sm">marge ${blPct(brutPct)}</div></div></div>
   </div></section>
-  <section class="bl-card bl-a"><h4>2. Encaissement vs créances</h4><div class="bl-body">
-    <div class="bl-bar"><div style="width:${encPct}%;background:linear-gradient(90deg,#6f9a78,var(--green));color:#0a0908">${encPct>12?blPct(encPct):''}</div><div style="width:${100-encPct}%;background:linear-gradient(90deg,#b8a06a,var(--amber));color:#1f1400">${100-encPct>12?blPct(100-encPct):''}</div></div>
-    <div class="kpis" style="margin:12px 0 0"><div class="kpi"><small>Encaissé · ${blPct(encPct)}</small><b style="color:var(--green)">${fmt(cashIn)}</b></div><div class="kpi"><small>À recevoir · ${blPct(100-encPct)}</small><b style="color:var(--amber)">${fmt(rec)}</b></div></div>
-    <div class="muted sm" style="text-align:center;margin-top:10px">Depuis le début · total des ventes ${fmt(all)}</div>
-  </div></section>
-  <section class="bl-card bl-r"><h4>3. Capital investi &amp; trésorerie réelle</h4><div class="bl-body">
+  <section class="bl-card bl-r"><h4>2. Capital investi &amp; trésorerie réelle</h4><div class="bl-body">
     <div class="bl-big">${fmt(inv.invested)}</div>
     <div class="muted sm" style="text-align:center">Stock ${fmt(inv.stockCost)} + en route ${fmt(inv.routeCost)} + entrepôt ${fmt(inv.whCost)} + vendu ${fmt(inv.cogs)}</div>
     <div class="kpis" style="margin:12px 0 0"><div class="kpi"><small>Total encaissé</small><b>${fmt(cashIn)}</b></div></div>
     <div class="bl-alert ${tres<0?'bad':'ok'}"><div class="bl-v">${fmt(tres)}</div><div class="muted sm">Trésorerie réelle (encaissé − capital)</div></div>
   </div></section>
-  <section class="bl-card bl-b"><h4>4. Répartition du reste à partager</h4><div class="bl-body">
-    <div class="bl-big">${fmt(sh.rest)}</div>
-    <div class="muted sm" style="text-align:center">Plancher à 0 sur les pertes · bénéfice ${fmt(sh.profit)}</div>
-    <div style="margin-top:12px">
-      ${dmRow('Vendeuses',fmt(sh.seller),'% du prix, selon le taux de chaque vendeuse')}
-      ${dmRow('Magasins · '+pctTxt(sh.stores),fmt(sh.store),'Doivent recevoir · sur le reste',sh.store>=0?'#8fb996':'#e8858a')}
-      ${dmRow('Capital investi → trésor',fmt(sh.capital),'Séparé du bénéfice')}
-      ${dmRow('Trésor (bénéfice) · '+pctTxt(sh.stores,true),fmt(sh.treasury),'Sur le reste',sh.treasury>=0?'#8fb996':'#e8858a')}
-      ${dmRow('Total pour le trésor',fmt(sh.toTreasury),'Capital + part du bénéfice')}
-    </div>
-  </div></section>
-  <section class="bl-card bl-g bl-wide"><h4>5. Simulation : potentiel &amp; reprise du capital</h4><div class="bl-body">
+  <section class="bl-card bl-g bl-wide"><h4>3. Simulation : potentiel &amp; reprise du capital</h4><div class="bl-body">
     <div class="chips" style="justify-content:center;flex-wrap:wrap;overflow-x:visible;margin-bottom:14px">
       <button class="btn" data-sim="0,0">Situation actuelle</button>
       <button class="btn" data-sim="100,0">Créances 100 %</button>
@@ -1998,10 +2098,11 @@ function commissionData(v,from,to){
   const seenReq=new Set(); let cumXp=0, reachIdx=-1;
   allS.forEach((x,k)=>{const rk=x.saleRequestId||x.id; if(!seenReq.has(rk)){seenReq.add(rk);cumXp+=100} cumXp+=(+x.total||0)/10000; if(reachIdx<0&&cumXp>=6000) reachIdx=k;});
   const diamondIds=new Set(reachIdx>=0?allS.slice(reachIdx).map(x=>x.id):[]);
+  const PM=paidMap();
   const lines=rows.map(s=>{
     const total=+s.total||0, c=cost(s);
     const rate=diamondIds.has(s.id)?Math.max(+v.rate||0,12.5):(+v.rate||0);
-    const r=splitSale(total,c,rate,sellerStorePct(v));
+    const r=splitSale(total,c,rate,sellerStorePct(v),PM[s.id]||0);
     return {date:s.date,invoice:s.invoice||s.id,product:s.productName||'',qty:+s.qty||0,total,cost:c,profit:r.profit,base:total,rest:r.rest,commission:r.seller,store:r.store,treasury:r.treasury};
   });
   const sum=f=>lines.reduce((a,r)=>a+r[f],0);
