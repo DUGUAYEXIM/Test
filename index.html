@@ -186,21 +186,21 @@ label{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;color:va
 
 /* Barre de navigation */
 .tabbar{
-  position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(5,1fr);
+  position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
   padding:6px 6px calc(8px + env(safe-area-inset-bottom,0px));
   background:rgba(10,9,8,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border-top:1px solid var(--line2);box-shadow:0 -10px 30px rgba(0,0,0,.45);
 }
 .tabbar button{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  min-height:54px;font-size:10.5px;font-weight:700;letter-spacing:.04em;color:#8e9db0;transition:color .2s;
+  min-height:54px;min-width:0;padding:0 2px;font-size:11px;font-weight:700;letter-spacing:0;color:#8e9db0;transition:color .2s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .tabbar button i{font-style:normal;font-size:20px;line-height:1;transition:transform .2s,filter .2s}
 .tabbar button.on{color:var(--rose)}
 .tabbar button.on i{transform:translateY(-1px);filter:drop-shadow(0 0 6px rgba(217,166,138,.55))}
 .tabbar .sell{color:var(--rose)}
 .tabbar .sell i{
-  width:54px;height:54px;border-radius:50%;margin-top:-28px;display:flex;align-items:center;justify-content:center;
+  width:54px;height:54px;flex:none;border-radius:50%;margin-top:-28px;display:flex;align-items:center;justify-content:center;
   font-size:28px;font-weight:300;background:var(--shine);color:#17130a;
   box-shadow:0 0 0 4px var(--onyx),0 10px 26px rgba(217,166,138,.35);
 }
@@ -277,7 +277,7 @@ input[type=date]{max-width:100%;min-width:0}
 /* Accessibilité : cibles tactiles de 44 px, texte d'au moins 12 px, focus visible au clavier */
 #lang,#back{min-width:44px;min-height:44px;font-size:12px}
 #lang{display:inline-flex;align-items:center;justify-content:center}
-.kpi small,.tabbar button,.chip,.pill{font-size:12px}
+.kpi small,.chip,.pill{font-size:12px}
 .chips button,.seg button,.sheet .hd button{min-height:44px}
 .sheet .hd button{min-width:44px}
 .stepper button{width:44px;height:44px}
