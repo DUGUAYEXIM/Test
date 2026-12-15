@@ -1572,21 +1572,30 @@ function paidMap(){const m={};S.payments.forEach(p=>{if(!p.voided)m[p.saleId]=(m
 // Crédit = full − r. Même calcul pour les magasins.
 const CALC_K=['price','paid','due','profit','seller','rest','store','treasury','capital','toTreasury'];
 const CALC_CK=['capital','seller','rest','store','treasury','toTreasury'];
+// Palier Diamant (6 000 XP) : 12,5 % à partir de la vente qui fait atteindre ce niveau. Même règle partout.
+function diamondSaleIds(v){
+  const allS=S.sales.filter(x=>!x.voided&&x.sellerId===v.id).sort((x,y)=>String(x.date).localeCompare(String(y.date))||(x.createdAt||0)-(y.createdAt||0));
+  const seenReq=new Set(); let cumXp=0, reachIdx=-1;
+  allS.forEach((x,k)=>{const rk=x.saleRequestId||x.id; if(!seenReq.has(rk)){seenReq.add(rk);cumXp+=100} cumXp+=(+x.total||0)/10000; if(reachIdx<0&&cumXp>=6000) reachIdx=k;});
+  return new Set(reachIdx>=0?allS.slice(reachIdx).map(x=>x.id):[]);
+}
 function repartition(from,to){
-  const PM=paidMap();
+  const PM=paidMap(); const DIA={};
   const zero=()=>{const o={};CALC_CK.forEach(k=>o[k]=0);return o};
   const tot={n:0,stores:{},rows:[],cr:zero()}; CALC_K.forEach(k=>tot[k]=0); tot.due=0;
   S.sales.filter(s=>!s.voided&&s.date>=from&&s.date<=to).forEach(s=>{
     const v=s.sellerId?sellerById(s.sellerId):null;
     const sid=storeOfSale(s), st=storeOf(sid);
-    const T=+s.total||0, cost=saleCost(s), rate=v?(+v.rate||0):0, pct=storePctOf(st);
+    const T=+s.total||0, cost=saleCost(s), pct=storePctOf(st);
+    const dia=v?(DIA[v.id]||(DIA[v.id]=diamondSaleIds(v))):null;
+    const rate=v?(dia.has(s.id)?Math.max(+v.rate||0,12.5):(+v.rate||0)):0;
     const r=splitSale(T,cost,rate,pct,PM[s.id]||0);
     const full=splitSale(T,cost,rate,pct,T);
     CALC_K.forEach(k=>tot[k]+=r[k]);
     CALC_CK.forEach(k=>tot.cr[k]+=full[k]-r[k]);
     tot.n++;
     const c=(typeof cust==='function'&&s.customerId)?cust(s.customerId):null;
-    tot.rows.push({date:s.date,invoice:s.invoice||s.id,product:s.productName||'',customer:c?c.name:'',sellerName:v?v.name:'',storeName:st?st.name:'Sans magasin',price:T,paid:r.paid,due:r.due,
+    tot.rows.push({date:s.date,invoice:s.invoice||s.id,product:s.productName||'',customer:c?c.name:'',sellerId:v?v.id:'',sellerName:v?v.name:'',storeName:st?st.name:'Sans magasin',price:T,paid:r.paid,due:r.due,
       capital:r.capital,comm:r.seller,store:r.store,treasury:r.treasury,
       cr:{capital:full.capital-r.capital,comm:full.seller-r.seller,store:full.store-r.store,treasury:full.treasury-r.treasury}});
     const key=sid||'_';
@@ -1689,11 +1698,16 @@ function simCardHTML(inv,cashIn){
     +'<div class="kpis mt" id="simNetBox"><div class="kpi"><div class="lbl" id="simNetLbl">'+(c.tres<0?'Trésorerie simulée (capital pas encore couvert)':'Trésorerie simulée (capital couvert)')+'</div><div class="val '+(c.tres<0?'neg':'pos')+'" id="simNet">'+fmt(c.tres)+'</div></div></div>'
     +'</div></div>';
 }
-function storeCardsHTML(storeList,r){
+function storeCardsHTML(storeList,r,sh){
   if(!storeList.length) return '<p class="note">Aucune vente sur cette période.</p>';
   return '<div class="grid2">'+storeList.map(g=>{
-    const sellers=S.sellers.filter(v=>!v.deleted&&v.storeId===g.id).map(v=>({v,d:commissionData(v,r.from,r.to)}));
-    const sellerLines=sellers.length?sellers.map(({v,d})=>'<div class="line"><span>'+esc(v.name)+' <span class="meta">· '+d.rows.length+' vente(s) · '+(+v.rate||0)+' %</span></span><span class="neg">'+fmt(d.commission)+'</span></div>').join(''):'<p class="meta">Aucun vendeur dans ce magasin.</p>';
+    const vs=S.sellers.filter(v=>!v.deleted&&v.storeId===g.id);
+    const sellerRows=vs.map(v=>{
+      const rs=sh.rows.filter(x=>x.sellerId===v.id);
+      const enc=rs.reduce((a,x)=>a+x.comm,0), crd=rs.reduce((a,x)=>a+x.cr.comm,0);
+      return {v,n:rs.length,enc,crd,ventes:rs.reduce((a,x)=>a+x.price,0)};
+    }).filter(x=>x.n>0);
+    const sellerLines=sellerRows.length?sellerRows.map(x=>tRow(esc(x.v.name)+' <span class="meta">· '+x.n+' vente(s) · '+(+x.v.rate||0)+' %</span>',x.enc,x.crd,'','neg')).join(''):'<p class="meta">Aucune vente de vendeuse dans ce magasin.</p>';
     const cr=g.cr;
     return '<div class="panel">'
       +'<div class="panel-title"><b>'+esc(g.name)+'</b><span style="font-size:13px;font-weight:500;color:#6b7280">part magasin '+g.pct+' %</span></div>'
@@ -1837,7 +1851,7 @@ function pDash(){
     +pKpi('À encaisser (crédit)',fmt(sh.due))
     +'</div></div>';
   const report='<div class="pro">'+PRO_CSS+summary+dashMoney(sh)+capitalCard(inv,cashIn)+simCardHTML(inv,cashIn)
-    +'<div class="sec"><h2>Par magasin</h2>'+storeCardsHTML(storeList,r)+'</div>'
+    +'<div class="sec"><h2>Par magasin</h2>'+storeCardsHTML(storeList,r,sh)+'</div>'
     +detailCard(sh)+'</div>';
   const charts='<div class="card" style="margin-bottom:14px"><h3>Ventes et marge par mois ('+yr+')</h3>'+groupSVG(MOIS,[{n:'Ventes',c:'#c9957a',v:monthlySeries(yr).map(m=>m.total)},{n:'Marge',c:'#8fb996',v:monthlySeries(yr).map(m=>m.margin)}])+'</div>'
     +'<div class="card" style="margin-bottom:14px"><h3>Ventes par section</h3>'+hbars(secs)+'</div>'
@@ -1869,7 +1883,7 @@ function simUpdate(){
   el('simMeter').style.background=c.tres>=0?'var(--green)':'var(--amber)';
   el('simSeuil').textContent=c.need<=0?'Seuil d’équilibre atteint':'Seuil d’équilibre : '+Math.round(c.need)+' % des créances à recouvrer';
   el('simNet').textContent=fmt(c.tres);
-  el('simNetBox').className='bl-alert '+(c.tres<0?'bad':'ok');
+  el('simNet').className='val '+(c.tres<0?'neg':'pos');
   el('simNetLbl').textContent=c.tres<0?'Trésorerie simulée (capital pas encore couvert)':'Trésorerie simulée (capital couvert)';
 }
 function bilanHTML(st,sh,inv,cashIn){
