@@ -367,7 +367,7 @@ function shrinkPhoto(src){
 }
 async function desiredPublic(){const k=calc();const out={};for(const p of S.products){if(p.archived||p.deleted||p.online===false)continue;const photo=await shrinkPhoto(p.photo);out[p.id]=publicDoc({...p,photo},k)}return out}
 function schedulePublish(delay){if(!PUB.ok)return;clearTimeout(PUB.timer);PUB.timer=setTimeout(()=>publishNow(),delay??1500)}
-function onDataChange(c){if(c==='products'||c==='sales'||c==='moves')schedulePublish();if(c==='products'||c==='customers'||c==='sellers')schedulePrivate()}
+function onDataChange(c){if(c==='products'||c==='sales'||c==='moves')schedulePublish();if(c==='products'||c==='customers'||c==='sellers'||c==='sales')schedulePrivate()}
 async function publishNow(){
   if(!PUB.ok||!PUB.user) return;
   if(!COLS.every(k=>SYNC[k])||!S.products.length) return;
@@ -408,7 +408,17 @@ async function desiredPrivate(){
     customers[c.id]={name:c.name||'',phone:c.phone||'',sellerUid:c.sellerUid||null};
     customerAccounts[c.id]={email:c.email||'',doc:c.doc||'',notes:c.notes||'',created:c.created||''};
   }
-  return {products,productCosts,customers,customerAccounts,sellers};
+  // Ventes déjà autorisées hors demande (anciennes ventes, « corriger les vendeurs ») : visibles dans l'espace du vendeur
+  const histReq={};
+  for(const sl of S.sales){
+    if(sl.voided||!sl.sellerId||sl.saleRequestId) continue;
+    const v=S.sellers.find(x=>x.id===sl.sellerId);
+    if(!v||v.deleted||!v.authUid) continue;
+    const when=new Date(String(sl.date||'').slice(0,10)+'T12:00:00');
+    const ts=firebase.firestore.Timestamp.fromDate(isNaN(when)?new Date():when);
+    histReq['H'+sl.id]={sellerUid:v.authUid,sellerName:v.name||'',items:[{productId:sl.productId||null,name:sl.productName||'',qty:+sl.qty||0,unitPrice:+sl.unitPrice||0,proposedPrice:null,isCombo:false,components:[]}],customerId:null,newCustomer:null,status:'accepted',createdAt:ts,decidedAt:ts,acceptedTotal:+sl.total||0,note:'Historique',imported:true};
+  }
+  return {products,productCosts,customers,customerAccounts,sellers,saleRequests:histReq};
 }
 async function publishPrivate(){
   if(!PUB.ok||!PUB.user) return;
@@ -1964,9 +1974,12 @@ function commissionData(v,from,to){
     return {date:s.date,invoice:s.invoice||s.id,product:s.productName||'',qty:+s.qty||0,total,cost:c,profit:r.profit,base:total,rest:r.rest,commission:r.seller,store:r.store,treasury:r.treasury};
   });
   const sum=f=>lines.reduce((a,r)=>a+r[f],0);
-  const oneMonth=!!from&&!!to&&String(from).slice(0,7)===String(to).slice(0,7);
-  const bonus=oneMonth?bonusOf(sum('total')):0;
-  return {rows:lines,total:sum('total'),cost:sum('cost'),profit:sum('profit'),base:sum('base'),commission:r2(sum('commission')),store:r2(sum('store')),treasury:r2(sum('treasury')),bonus,grand:r2(sum('commission')+bonus)};
+  // Paliers appliqués mois par mois (un mois = une prime maximum)
+  const byMonth={};
+  lines.forEach(l=>{const k=String(l.date).slice(0,7);byMonth[k]=(byMonth[k]||0)+(+l.total||0)});
+  const months=Object.keys(byMonth).sort().map(k=>({month:k,total:byMonth[k],bonus:bonusOf(byMonth[k])}));
+  const bonus=months.reduce((a,m)=>a+m.bonus,0);
+  return {rows:lines,total:sum('total'),cost:sum('cost'),profit:sum('profit'),base:sum('base'),commission:r2(sum('commission')),store:r2(sum('store')),treasury:r2(sum('treasury')),bonus,months,grand:r2(sum('commission')+bonus)};
 }
 function commissionSheet(v){
   const now=new Date(); const first=new Date(now.getFullYear(),now.getMonth(),1);
@@ -1986,7 +1999,7 @@ function commissionSheet(v){
           :'<p class="muted sm">Aucune vente sur cette période.</p>';
         el.querySelector('#cres').innerHTML=
           '<div class="kpis"><div class="kpi"><small>Ventes</small><b style="font-size:18px">'+fmt(d.total)+'</b></div><div class="kpi"><small>Bénéfice (prix − coût)</small><b style="font-size:18px">'+fmt(d.profit)+'</b></div></div>'
-          +'<div class="card" style="margin:10px 0;background:#2a1f17;padding:12px 14px"><div class="sm muted">Commission de '+esc(v.name)+' ('+(+v.rate||0)+' % du prix)</div><div style="font-size:24px;font-weight:800;color:#f6dccb;margin-top:2px">'+fmt(d.commission)+'</div>'+(d.bonus?'<div class="muted sm" style="margin-top:4px">Prime du palier : <b>'+fmt(d.bonus)+'</b> · à payer : <b>'+fmt(d.grand)+'</b></div>':'')+'<div class="muted sm">Magasin '+esc(st?st.name:'')+' ('+sp+' %) : '+fmt(d.store)+' · trésor : '+fmt(d.treasury)+'</div></div>'
+          +'<div class="card" style="margin:10px 0;background:#2a1f17;padding:12px 14px"><div class="sm muted">Commission de '+esc(v.name)+' ('+(+v.rate||0)+' % du prix)</div><div style="font-size:24px;font-weight:800;color:#f6dccb;margin-top:2px">'+fmt(d.commission)+'</div>'+(d.bonus?'<div class="muted sm" style="margin-top:4px">Prime du palier : <b>'+fmt(d.bonus)+'</b> · à payer : <b>'+fmt(d.grand)+'</b>'+(d.months.length>1?'<br>'+d.months.filter(m=>m.bonus).map(m=>esc(m.month)+' : '+fmt(m.bonus)).join(' · '):'')+'</div>':'')+'<div class="muted sm">Magasin '+esc(st?st.name:'')+' ('+sp+' %) : '+fmt(d.store)+' · trésor : '+fmt(d.treasury)+'</div></div>'
           +'<p class="muted sm" style="margin:0 0 6px">'+d.rows.length+' vente(s). Les ventes annulées sont exclues. Commission = % du prix, même en perte.</p>'
           +'<div style="display:grid;gap:8px;max-height:45vh;overflow:auto">'+detail+'</div>';
       };
