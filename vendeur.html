@@ -1173,7 +1173,7 @@ function viewHome(){
         <div class="sc-num">${t('cardNum')} · ${shortId(me.uid)}</div>
       </div>
     </div>
-    <div class="sc-row"><span class="sc-lvl" style="background:${RANK_THEMES[lv.i].pill};color:${RANK_THEMES[lv.i].pillText}"><span class="sc-rank-pill-svg">${createEmblemSVG(RANKS[lv.i],'cur','pill'+lv.i)}</span>${esc(lv.name)}</span><span class="sc-comm">${t('comm')} · ${num(s.effRate)} %</span></div>
+    <div class="sc-row"><span class="sc-lvl" style="display:inline-flex;align-items:center;gap:8px;width:auto;height:auto;max-width:max-content;padding:4px 16px 4px 6px;border-radius:999px;background:${RANK_THEMES[lv.i].pill};color:${RANK_THEMES[lv.i].pillText}"><span class="sc-rank-pill-svg" style="width:34px;height:34px;flex:0 0 34px;display:inline-flex;align-items:center;justify-content:center;margin:0">${createEmblemSVG(RANKS[lv.i],'cur','pill'+lv.i)}</span>${esc(lv.name)}</span><span class="sc-comm">${t('comm')} · ${num(s.effRate)} %</span></div>
     <div class="sc-xp"><div class="v-bar"><i style="width:${pct}%"></i></div>
       <div class="v-bar-l"><span>${num(s.xp)} ${t('xp')}</span><span>${nx?t('lvlTo')+' · '+num(nx)+' '+t('xp'):t('lvlMax')}</span></div></div>
   </section>

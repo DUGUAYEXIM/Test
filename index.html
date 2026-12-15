@@ -1918,7 +1918,7 @@ function pSellers(){
     const units=S.products.filter(p=>!p.archived&&!p.deleted&&p.ownerId===st.id).reduce((a,p)=>a+Math.max(0,k.stock(p)),0);
     const rows=sellers.length?sellers.map(v=>{const d=commissionData(v,m.from,m.to);
       return '<div class="item" style="display:flex;gap:10px;align-items:center;padding:12px 14px">'
-        +'<button data-commopen="'+esc(v.id)+'" style="flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;color:inherit"><div><b>'+esc(v.name)+'</b></div><div class="muted sm">Part '+(+v.rate||0)+' % du prix · '+d.rows.length+' vente(s) ce mois</div></button>'
+        +'<button data-commopen="'+esc(v.id)+'" style="flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;color:inherit"><div>'+levelPillHTML(v,'sl'+v.id)+'</div><div><b>'+esc(v.name)+'</b></div><div class="muted sm">Part '+(+v.rate||0)+' % du prix · '+d.rows.length+' vente(s) ce mois</div></button>'
         +'<div style="text-align:right;flex:none;margin-right:6px"><div class="muted sm">Commission</div><b style="color:#f6dccb">'+fmt(d.commission)+'</b></div>'
         +'<button data-vedit="'+esc(v.id)+'" class="btn" style="margin:0;min-height:38px;padding:0 10px;flex:none">✏</button></div>';}).join('')
       :'<p class="muted sm" style="margin:4px 0">Aucun vendeur dans ce magasin.</p>';
@@ -1987,6 +1987,368 @@ function commissionData(v,from,to){
   const bonus=months.reduce((a,m)=>a+m.bonus,0);
   return {rows:lines,total:sum('total'),cost:sum('cost'),profit:sum('profit'),base:sum('base'),commission:r2(sum('commission')),store:r2(sum('store')),treasury:r2(sum('treasury')),bonus,months,grand:r2(sum('commission')+bonus)};
 }
+/* ================= NIVEAUX : 6 paliers « Collection Prestige » ================= */
+const RANKS = [
+  { id: 0, name: "Novice",  title: "Perle d'Aube",      xp: 0,    label: "0 XP" },
+  { id: 1, name: "Bronze",  title: "Fleur de Cuivre",   xp: 500,  label: "500 XP" },
+  { id: 2, name: "Argent",  title: "Lune Céleste",      xp: 1500, label: "1 500 XP" },
+  { id: 3, name: "Or",      title: "Soleil d'Or",       xp: 3000, label: "3 000 XP" },
+  { id: 4, name: "Platinum",title: "Lotus d'Aurore",    xp: 4500, label: "4 500 XP" },
+  { id: 5, name: "Diamant", title: "Étoile de Cristal", xp: 6000, label: "6 000 XP" }
+];
+const PALETTES = {
+      0: {
+        metalLight: "#fff8f0", metalMid: "#dfc2a4", metalDark: "#8f7156",
+        gemTop: "#ffffff", gemMid: "#f7ebe0", gemBot: "#cbb29c",
+        leafLight: "#b8c7b0", leafDark: "#6e7d67",
+        glow: "#f0d3b6", strokeHint: "#bfa286"
+      },
+      1: {
+        metalLight: "#ffe6d6", metalMid: "#e0916c", metalDark: "#8c4627",
+        gemTop: "#fff4d9", gemMid: "#f29d38", gemBot: "#9e470d",
+        leafLight: "#f7c3a8", leafDark: "#b5633e",
+        glow: "#f59d6c", strokeHint: "#c97b57"
+      },
+      2: {
+        metalLight: "#ffffff", metalMid: "#cfd9e8", metalDark: "#79879c",
+        gemTop: "#33476b", gemMid: "#1d2a45", gemBot: "#101729",
+        moonLight: "#ffffff", moonMid: "#e8effa",
+        glow: "#b8d4ff", strokeHint: "#9fb1c9"
+      },
+      3: {
+        metalLight: "#fffbe0", metalMid: "#f5c445", metalDark: "#a8720c",
+        gemTop: "#ffffff", gemMid: "#ffd54f", gemBot: "#c47f08",
+        leafLight: "#ffe699", leafDark: "#b88214",
+        glow: "#ffd452", strokeHint: "#d4a22a"
+      },
+      4: {
+        metalLight: "#ffffff", metalMid: "#d7c8f5", metalDark: "#8572ad",
+        gemTop: "#ffffff", gemMid: "#e6dafc", gemBot: "#9b84cc",
+        petalLight: "#f6f0ff", petalMid: "#cfc0ed",
+        glow: "#decbff", strokeHint: "#b9a6e0"
+      },
+      5: {
+        metalLight: "#ffffff", metalMid: "#b5ecff", metalDark: "#5da9d6",
+        gemTop: "#ffffff", gemMid: "#d8c7ff", gemBot: "#73d2f3",
+        prismCyan: "#9ef0ff", prismLavender: "#e2ccff",
+        glow: "#a8ecff", strokeHint: "#8ccbe8"
+      },
+      locked: {
+        metalLight: "#544942", metalMid: "#3b332e", metalDark: "#241f1c",
+        gemTop: "#403732", gemMid: "#2c2522", gemBot: "#1c1715",
+        leafLight: "#453c36", leafDark: "#292320",
+        moonLight: "#4f453e", moonMid: "#362f2a",
+        petalLight: "#473f4d", petalMid: "#2f2933",
+        prismCyan: "#3d3530", prismLavender: "#362f2a",
+        glow: "transparent"
+      }
+    };
+
+    function sparkStar(cx, cy, r, fill, opacity = 1, cls = "") {
+      const d = `M ${cx} ${cy - r} Q ${cx} ${cy} ${cx + r} ${cy} Q ${cx} ${cy} ${cx} ${cy + r} Q ${cx} ${cy} ${cx - r} ${cy} Q ${cx} ${cy} ${cx} ${cy - r} Z`;
+      return `<path d="${d}" fill="${fill}" opacity="${opacity}" class="${cls}"/>`;
+    }
+
+    function renderArtwork(rankId, uid, isLocked, p) {
+      const metalFill = `url(#${uid}-metal)`;
+      const gemFill = `url(#${uid}-gem)`;
+      const hintStroke = isLocked ? PALETTES[rankId].strokeHint : "rgba(255,255,255,0.68)";
+      const strokeOpacity = isLocked ? "0.35" : "0.85";
+
+      // Niveau 0 : Novice — Perle d'Aube
+      if (rankId === 0) {
+        const leafFill = isLocked ? p.leafLight : `url(#${uid}-leaf)`;
+        return `
+          <g opacity="${isLocked ? 0.45 : 0.95}">
+            <path d="M 58 84 C 44 86, 34 79, 32 70 C 42 70, 52 75, 58 84 Z" fill="${leafFill}" stroke="${hintStroke}" stroke-width="0.7" stroke-opacity="${strokeOpacity}"/>
+            <path d="M 62 84 C 76 86, 86 79, 88 70 C 78 70, 68 75, 62 84 Z" fill="${leafFill}" stroke="${hintStroke}" stroke-width="0.7" stroke-opacity="${strokeOpacity}"/>
+            <path d="M 36 72 Q 48 77 56 83" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="0.6"/>
+            <path d="M 84 72 Q 72 77 64 83" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="0.6"/>
+          </g>
+          <path d="M 46 26 A 32 32 0 1 0 88 72 A 25 25 0 1 1 46 26 Z"
+                fill="${metalFill}" stroke="${hintStroke}" stroke-width="1" stroke-opacity="${strokeOpacity}" stroke-linejoin="round"/>
+          <circle cx="62" cy="58" r="17.5" fill="${gemFill}" stroke="${hintStroke}" stroke-width="0.9" stroke-opacity="${strokeOpacity}"/>
+          <ellipse cx="56" cy="51.5" rx="5.5" ry="3.2" transform="rotate(-32 56 51.5)" fill="#ffffff" opacity="${isLocked ? 0.12 : 0.72}"/>
+          <circle cx="68" cy="65" r="2.2" fill="#ffffff" opacity="${isLocked ? 0.06 : 0.3}"/>
+          ${sparkStar(76, 36, 6.5, isLocked ? "#6e6056" : "#fffaf2", isLocked ? 0.45 : 0.95, "twinkle-a")}
+        `;
+      }
+
+      // Niveau 1 : Bronze — Fleur de Cuivre
+      if (rankId === 1) {
+        const petals = [0, 60, 120, 180, 240, 300].map(deg => `
+          <g transform="rotate(${deg} 60 60)">
+            <path d="M 60 60 C 47 46, 46 25, 60 19 C 74 25, 73 46, 60 60 Z"
+                  fill="${metalFill}" stroke="${hintStroke}" stroke-width="0.95" stroke-opacity="${strokeOpacity}"/>
+            <path d="M 60 52 L 60 27" stroke="rgba(255,255,255,0.32)" stroke-width="0.8" stroke-linecap="round"/>
+          </g>
+        `).join("");
+
+        const dewdrops = [30, 90, 150, 210, 270, 330].map(deg => `
+          <g transform="rotate(${deg} 60 60)">
+            <path d="M 60 27 C 62 30, 62.5 32.5, 60 32.5 C 57.5 32.5, 58 30, 60 27 Z"
+                  fill="${isLocked ? '#4a3f39' : '#ffe6b8'}" opacity="${isLocked ? 0.4 : 0.9}"/>
+          </g>
+        `).join("");
+
+        return `
+          ${petals}
+          ${dewdrops}
+          <circle cx="60" cy="60" r="14.5" fill="rgba(20, 12, 8, 0.35)" stroke="${hintStroke}" stroke-width="1" stroke-opacity="${strokeOpacity}"/>
+          <circle cx="60" cy="60" r="11.5" fill="${gemFill}" stroke="rgba(255,255,255,0.65)" stroke-width="0.8" stroke-opacity="${strokeOpacity}"/>
+          <ellipse cx="56.5" cy="56" rx="3.8" ry="2.2" transform="rotate(-30 56.5 56)" fill="#ffffff" opacity="${isLocked ? 0.1 : 0.68}"/>
+        `;
+      }
+
+      // Niveau 2 : Argent — Lune Céleste
+      if (rankId === 2) {
+        return `
+          <circle cx="60" cy="60" r="41" fill="${gemFill}" stroke="${metalFill}" stroke-width="3.2"/>
+          <circle cx="60" cy="60" r="36.5" fill="none" stroke="${hintStroke}" stroke-width="0.8" stroke-opacity="${strokeOpacity}"/>
+          <g clip-path="url(#${uid}-cameo-clip)">
+            ${sparkStar(42, 39, 4.5, isLocked ? "#574c45" : "#ffffff", isLocked ? 0.35 : 0.9, "twinkle-a")}
+            ${sparkStar(78, 43, 3.5, isLocked ? "#574c45" : "#dbeafe", isLocked ? 0.35 : 0.85, "twinkle-b")}
+            ${sparkStar(46, 73, 3.2, isLocked ? "#574c45" : "#ffffff", isLocked ? 0.35 : 0.8, "twinkle-c")}
+            <circle cx="75" cy="34" r="1.1" fill="#ffffff" opacity="${isLocked ? 0.2 : 0.7}"/>
+            <circle cx="36" cy="54" r="1" fill="#ffffff" opacity="${isLocked ? 0.2 : 0.6}"/>
+            <path d="M 62 34 A 19 19 0 1 0 80 65 A 15 15 0 1 1 62 34 Z"
+                  fill="${isLocked ? p.moonLight : `url(#${uid}-moon)`}" stroke="rgba(255,255,255,0.6)" stroke-width="0.6" stroke-opacity="${strokeOpacity}"/>
+            <path d="M 24 76 C 30 71, 38 71, 43 75 C 48 69, 58 69, 63 75 C 69 72, 77 73, 82 78 L 82 98 L 24 98 Z"
+                  fill="${metalFill}" opacity="${isLocked ? 0.45 : 0.92}"/>
+            <path d="M 38 83 C 45 78, 55 78, 61 82 C 67 78, 78 78, 86 83 L 86 98 L 38 98 Z"
+                  fill="#ffffff" opacity="${isLocked ? 0.15 : 0.45}"/>
+          </g>
+          <circle cx="60" cy="19" r="2.8" fill="${metalFill}" stroke="${hintStroke}" stroke-width="0.7" stroke-opacity="${strokeOpacity}"/>
+        `;
+      }
+
+      // Niveau 3 : Or — Soleil d'Or
+      if (rankId === 3) {
+        const rays = Array.from({ length: 12 }, (_, i) => {
+          const deg = i * 30;
+          const isLong = i % 2 === 0;
+          const h = isLong ? 17 : 12;
+          const w = isLong ? 4.2 : 3.2;
+          return `
+            <rect x="${60 - w / 2}" y="${25 - h}" width="${w}" height="${h}" rx="${w / 2}"
+                  fill="${metalFill}" stroke="${hintStroke}" stroke-width="0.65" stroke-opacity="${strokeOpacity}"
+                  transform="rotate(${deg} 60 60)"/>
+          `;
+        }).join("");
+
+        return `
+          ${rays}
+          <g opacity="${isLocked ? 0.4 : 0.9}" fill="none" stroke="${p.leafLight}" stroke-width="1.2" stroke-linecap="round">
+            <path d="M 33 78 A 34 34 0 0 1 28 45"/>
+            <path d="M 87 78 A 34 34 0 0 0 92 45"/>
+          </g>
+          <g fill="${isLocked ? p.leafDark : p.leafLight}" opacity="${isLocked ? 0.45 : 0.92}">
+            <ellipse cx="27" cy="54" rx="3.5" ry="1.8" transform="rotate(-35 27 54)"/>
+            <ellipse cx="29" cy="65" rx="3.8" ry="1.9" transform="rotate(-55 29 65)"/>
+            <ellipse cx="35" cy="75" rx="3.8" ry="1.9" transform="rotate(-75 35 75)"/>
+            <ellipse cx="93" cy="54" rx="3.5" ry="1.8" transform="rotate(35 93 54)"/>
+            <ellipse cx="91" cy="65" rx="3.8" ry="1.9" transform="rotate(55 91 65)"/>
+            <ellipse cx="85" cy="75" rx="3.8" ry="1.9" transform="rotate(75 85 75)"/>
+          </g>
+          <circle cx="60" cy="60" r="28" fill="${metalFill}" stroke="${hintStroke}" stroke-width="1.2" stroke-opacity="${strokeOpacity}"/>
+          <circle cx="60" cy="60" r="22.5" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="0.8" stroke-dasharray="2 3" opacity="${isLocked ? 0.2 : 0.85}"/>
+          <circle cx="60" cy="60" r="14.5" fill="${gemFill}" stroke="rgba(255,255,255,0.75)" stroke-width="1" stroke-opacity="${strokeOpacity}"/>
+          <ellipse cx="55.5" cy="55" rx="4.5" ry="2.6" transform="rotate(-32 55.5 55)" fill="#ffffff" opacity="${isLocked ? 0.12 : 0.78}"/>
+        `;
+      }
+
+      // Niveau 4 : Platinum — Lotus d'Aurore
+      if (rankId === 4) {
+        const petalSoft = isLocked ? p.petalLight : `url(#${uid}-lotus-soft)`;
+        const petalLav = isLocked ? p.petalMid : `url(#${uid}-lotus-lav)`;
+        return `
+          <!-- Halo orbital platine et lavande -->
+          <circle cx="60" cy="60" r="41" fill="none" stroke="${hintStroke}" stroke-width="0.9" stroke-dasharray="2.5 4" opacity="${isLocked ? 0.25 : 0.72}"/>
+          <circle cx="60" cy="60" r="37.5" fill="none" stroke="${metalFill}" stroke-width="0.7" opacity="${isLocked ? 0.2 : 0.45}"/>
+
+          <!-- Pétales extérieurs épanouis (gauche & droite) -->
+          <path d="M 60 80 C 31 80, 17 62, 21 45 C 36 47, 51 60, 60 80 Z"
+                fill="${petalLav}" stroke="${hintStroke}" stroke-width="0.85" stroke-opacity="${strokeOpacity}"/>
+          <path d="M 60 80 C 89 80, 103 62, 99 45 C 84 47, 69 60, 60 80 Z"
+                fill="${petalLav}" stroke="${hintStroke}" stroke-width="0.85" stroke-opacity="${strokeOpacity}"/>
+
+          <!-- Pétales intermédiaires nacrés -->
+          <path d="M 60 80 C 38 69, 31 43, 41 28 C 52 38, 58 56, 60 80 Z"
+                fill="${petalSoft}" stroke="${hintStroke}" stroke-width="0.85" stroke-opacity="${strokeOpacity}"/>
+          <path d="M 60 80 C 82 69, 89 43, 79 28 C 68 38, 62 56, 60 80 Z"
+                fill="${petalSoft}" stroke="${hintStroke}" stroke-width="0.85" stroke-opacity="${strokeOpacity}"/>
+
+          <!-- Pétale central délicat -->
+          <path d="M 60 80 C 46 58, 47 32, 60 19 C 73 32, 74 58, 60 80 Z"
+                fill="${metalFill}" stroke="rgba(255,255,255,0.75)" stroke-width="0.9" stroke-opacity="${strokeOpacity}"/>
+
+          <!-- Fines nervures lumineuses sur les pétales -->
+          <path d="M 60 72 L 60 27" stroke="rgba(255,255,255,0.45)" stroke-width="0.7" stroke-linecap="round" opacity="${isLocked ? 0.2 : 0.85}"/>
+          <path d="M 55 72 Q 46 51 43 34" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="0.6" opacity="${isLocked ? 0.2 : 0.75}"/>
+          <path d="M 65 72 Q 74 51 77 34" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="0.6" opacity="${isLocked ? 0.2 : 0.75}"/>
+
+          <!-- Perle d'aurore lovée au cœur du lotus -->
+          <circle cx="60" cy="65" r="9.5" fill="${gemFill}" stroke="#ffffff" stroke-width="0.9" stroke-opacity="${strokeOpacity}"/>
+          <ellipse cx="56.5" cy="61.5" rx="3.2" ry="1.8" transform="rotate(-30 56.5 61.5)" fill="#ffffff" opacity="${isLocked ? 0.12 : 0.85}"/>
+
+          <!-- Étoiles délicates d'aurore -->
+          ${sparkStar(25, 30, 5.2, isLocked ? "#544942" : "#ffffff", isLocked ? 0.35 : 0.95, "twinkle-a")}
+          ${sparkStar(95, 30, 5.2, isLocked ? "#544942" : "#e6d8ff", isLocked ? 0.35 : 0.95, "twinkle-b")}
+          ${sparkStar(60, 10, 4.2, isLocked ? "#544942" : "#ffffff", isLocked ? 0.3 : 0.85, "twinkle-c")}
+        `;
+      }
+
+      // Niveau 5 : Diamant — Étoile de Cristal
+      const crystalBranches = [0, 45, 90, 135].map(deg => `
+        <g transform="rotate(${deg} 60 60)">
+          <polygon points="60,15 66,44 60,60 54,44" fill="${isLocked ? p.prismCyan : `url(#${uid}-prism1)`}" stroke="${hintStroke}" stroke-width="0.7" stroke-opacity="${strokeOpacity}"/>
+          <polygon points="60,105 66,76 60,60 54,76" fill="${isLocked ? p.prismLavender : `url(#${uid}-prism2)`}" stroke="${hintStroke}" stroke-width="0.7" stroke-opacity="${strokeOpacity}"/>
+          <line x1="60" y1="16" x2="60" y2="104" stroke="#ffffff" stroke-width="0.65" opacity="${isLocked ? 0.15 : 0.75}"/>
+        </g>
+      `).join("");
+
+      const subPetals = [22.5, 67.5, 112.5, 157.5].map(deg => `
+        <g transform="rotate(${deg} 60 60)">
+          <polygon points="60,26 64.5,48 60,60 55.5,48" fill="${isLocked ? p.prismLavender : `url(#${uid}-prism2)`}" opacity="${isLocked ? 0.5 : 0.85}" stroke="${hintStroke}" stroke-width="0.6" stroke-opacity="${strokeOpacity}"/>
+          <polygon points="60,94 64.5,72 60,60 55.5,72" fill="${isLocked ? p.prismCyan : `url(#${uid}-prism1)`}" opacity="${isLocked ? 0.5 : 0.85}" stroke="${hintStroke}" stroke-width="0.6" stroke-opacity="${strokeOpacity}"/>
+        </g>
+      `).join("");
+
+      return `
+        <circle cx="60" cy="60" r="36" fill="none" stroke="${hintStroke}" stroke-width="0.7" stroke-dasharray="1.5 4" opacity="${isLocked ? 0.25 : 0.65}"/>
+        ${subPetals}
+        ${crystalBranches}
+        <polygon points="60,46 70,50 74,60 70,70 60,74 50,70 46,60 50,50"
+                 fill="${gemFill}" stroke="#ffffff" stroke-width="1" stroke-opacity="${strokeOpacity}"/>
+        <polygon points="60,51 66.5,53.5 69,60 66.5,66.5 60,69 53.5,66.5 51,60 53.5,53.5"
+                 fill="none" stroke="#ffffff" stroke-width="0.7" opacity="${isLocked ? 0.15 : 0.8}"/>
+        <circle cx="57" cy="56.5" r="2.2" fill="#ffffff" opacity="${isLocked ? 0.12 : 0.95}"/>
+        ${sparkStar(20, 26, 5.5, isLocked ? "#544942" : "#ffffff", isLocked ? 0.35 : 0.95, "twinkle-a")}
+        ${sparkStar(100, 28, 5, isLocked ? "#544942" : "#d8c7ff", isLocked ? 0.35 : 0.95, "twinkle-b")}
+        ${sparkStar(22, 94, 4.5, isLocked ? "#544942" : "#9ef0ff", isLocked ? 0.35 : 0.9, "twinkle-c")}
+        ${sparkStar(98, 92, 5.2, isLocked ? "#544942" : "#ffffff", isLocked ? 0.35 : 0.95, "twinkle-d")}
+      `;
+    }
+
+    function createEmblemSVG(rank, state, key) {
+      const isLocked = state === "lock";
+      const isCurrent = state === "cur";
+      const p = isLocked ? PALETTES.locked : PALETTES[rank.id];
+      const uid = `svg-${key}-${rank.id}-${state}`;
+
+      return `
+        <svg viewBox="0 0 120 120" class="${isCurrent ? 'anim-float' : ''}" aria-hidden="true">
+          <defs>
+            <linearGradient id="${uid}-metal" x1="15%" y1="10%" x2="85%" y2="90%">
+              <stop offset="0%" stop-color="${p.metalLight}"/>
+              <stop offset="50%" stop-color="${p.metalMid}"/>
+              <stop offset="100%" stop-color="${p.metalDark}"/>
+            </linearGradient>
+            <radialGradient id="${uid}-gem" cx="35%" cy="30%" r="72%">
+              <stop offset="0%" stop-color="${p.gemTop}"/>
+              <stop offset="55%" stop-color="${p.gemMid}"/>
+              <stop offset="100%" stop-color="${p.gemBot}"/>
+            </radialGradient>
+            <linearGradient id="${uid}-leaf" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="${p.leafLight || '#b8c7b0'}"/>
+              <stop offset="100%" stop-color="${p.leafDark || '#6e7d67'}"/>
+            </linearGradient>
+            <linearGradient id="${uid}-moon" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="100%" stop-color="#dce7f7"/>
+            </linearGradient>
+            <linearGradient id="${uid}-lotus-soft" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="60%" stop-color="#ebe1ff"/>
+              <stop offset="100%" stop-color="#b29fd9"/>
+            </linearGradient>
+            <linearGradient id="${uid}-lotus-lav" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#9e89c9"/>
+              <stop offset="60%" stop-color="#e3d5ff"/>
+              <stop offset="100%" stop-color="#ffffff"/>
+            </linearGradient>
+            <linearGradient id="${uid}-prism1" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="50%" stop-color="#9ef0ff"/>
+              <stop offset="100%" stop-color="#6cc4eb"/>
+            </linearGradient>
+            <linearGradient id="${uid}-prism2" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#b59ef5"/>
+              <stop offset="55%" stop-color="#e2ccff"/>
+              <stop offset="100%" stop-color="#ffffff"/>
+            </linearGradient>
+            <linearGradient id="${uid}-sheen" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+              <stop offset="50%" stop-color="#ffffff" stop-opacity="0.45"/>
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+            </linearGradient>
+            <radialGradient id="${uid}-aura" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="${p.glow}" stop-opacity="0.46"/>
+              <stop offset="65%" stop-color="${p.glow}" stop-opacity="0.12"/>
+              <stop offset="100%" stop-color="${p.glow}" stop-opacity="0"/>
+            </radialGradient>
+            <clipPath id="${uid}-cameo-clip">
+              <circle cx="60" cy="60" r="39.5"/>
+            </clipPath>
+            <clipPath id="${uid}-sheen-clip">
+              <circle cx="60" cy="60" r="46"/>
+            </clipPath>
+            <filter id="${uid}-shadow" x="-25%" y="-25%" width="150%" height="150%">
+              <feDropShadow dx="0" dy="4" stdDeviation="3.5" flood-color="#000000" flood-opacity="0.48"/>
+            </filter>
+          </defs>
+
+          ${isCurrent ? `
+            <circle cx="60" cy="60" r="56" fill="url(#${uid}-aura)" class="anim-aura"/>
+            <circle cx="60" cy="60" r="50" fill="none" stroke="${p.glow}" stroke-width="0.8" stroke-dasharray="2 6" opacity="0.55"/>
+          ` : ""}
+
+          <g filter="url(#${uid}-shadow)">
+            ${renderArtwork(rank.id, uid, isLocked, p)}
+            ${!isLocked ? `
+              <rect x="-70" y="0" width="34" height="120" fill="url(#${uid}-sheen)" clip-path="url(#${uid}-sheen-clip)" transform="skewX(-20)">
+                <animate attributeName="x" values="-70;160" dur="${isCurrent ? '3.5s' : '6s'}" repeatCount="indefinite"/>
+              </rect>
+            ` : ""}
+          </g>
+        </svg>
+      `;
+    }
+
+    
+const EMB_CSS=".lvl-card{background:linear-gradient(180deg,#211916 0%,#140f0d 100%);border:1px solid rgba(235,208,176,.2);border-radius:22px;padding:16px 6px 14px;box-shadow:0 18px 40px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.05);margin:0 0 14px}\n.lvl-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;align-items:end}\n.badge-slot{display:flex;flex-direction:column;align-items:center;text-align:center;padding:6px 1px 4px;border-radius:14px;min-width:0}\n.badge-slot.is-current{background:radial-gradient(circle at 50% 40%,rgba(255,232,205,.14) 0%,transparent 72%)}\n.badge-svg-wrap,.badge-svg-box{width:100%;max-width:68px;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;position:relative}\n.badge-svg-wrap svg,.badge-svg-box svg{width:100%;height:100%;overflow:visible;display:block}\n.badge-name{font-family:Georgia,'Times New Roman',serif;font-size:10.5px;font-weight:700;letter-spacing:.03em;margin-top:5px;line-height:1.1;color:#efe2d5}\n.badge-xp{font-size:9px;margin-top:2px;color:#a69586;white-space:nowrap}\n.state-lock .badge-name{color:#6f635a}\n.state-lock .badge-xp{color:#564a41}\n.state-cur .badge-name{color:#fff;text-shadow:0 0 12px rgba(255,230,195,.6)}\n.state-cur .badge-xp{color:#ebd0b0}\n.anim-float{animation:floatSoft 3.6s ease-in-out infinite}\n.anim-aura{transform-origin:60px 60px;animation:pulseAura 3s ease-in-out infinite}\n.twinkle-1,.twinkle-2,.twinkle-3,.twinkle-4,.twinkle-a,.twinkle-b,.twinkle-c,.twinkle-d{transform-origin:center;animation:twinkle 2.6s ease-in-out infinite}\n.twinkle-2,.twinkle-b{animation-delay:.7s}.twinkle-3,.twinkle-c{animation-delay:1.3s}.twinkle-4,.twinkle-d{animation-delay:1.8s}\n@keyframes floatSoft{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}\n@keyframes pulseAura{0%,100%{opacity:.55;transform:scale(.96)}50%{opacity:1;transform:scale(1.04)}}\n@keyframes twinkle{0%,100%{opacity:.15;transform:scale(.75)}50%{opacity:1;transform:scale(1.15)}}\n.sc-rank-pill-svg{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-right:6px;flex:none}\n.sc-rank-pill-svg svg{width:100%;height:100%;overflow:visible;display:block}";
+const DIAMOND_XP=6000, DIAMOND_COMM=12.5;
+const RANK_THEMES=[{"bg": "linear-gradient(155deg, #2b211b 0%, #1a120e 100%)", "border": "rgba(223, 193, 166, 0.34)", "inner": "rgba(223, 193, 166, 0.14)", "glow": "rgba(223, 193, 166, 0.07)", "brand": "#e3c5aa", "pill": "linear-gradient(135deg, #f3e0ce 0%, #c7a78c 100%)", "pillText": "#1d130d"}, {"bg": "linear-gradient(155deg, #312018 0%, #1d120d 100%)", "border": "rgba(229, 156, 112, 0.38)", "inner": "rgba(229, 156, 112, 0.15)", "glow": "rgba(229, 156, 112, 0.08)", "brand": "#eab088", "pill": "linear-gradient(135deg, #f7c7aa 0%, #c67649 100%)", "pillText": "#211008"}, {"bg": "linear-gradient(155deg, #24262c 0%, #15161a 100%)", "border": "rgba(207, 218, 235, 0.36)", "inner": "rgba(207, 218, 235, 0.14)", "glow": "rgba(186, 206, 235, 0.08)", "brand": "#d8e1ee", "pill": "linear-gradient(135deg, #f6f9fd 0%, #acb8cc 100%)", "pillText": "#141821"}, {"bg": "linear-gradient(155deg, #332419 0%, #1e140e 100%)", "border": "rgba(236, 190, 140, 0.42)", "inner": "rgba(236, 190, 140, 0.16)", "glow": "rgba(240, 192, 122, 0.1)", "brand": "#f0c99e", "pill": "linear-gradient(135deg, #fae0c2 0%, #ce9869 100%)", "pillText": "#1d120a"}, {"bg": "linear-gradient(155deg, #282230 0%, #17131d 100%)", "border": "rgba(224, 208, 248, 0.42)", "inner": "rgba(224, 208, 248, 0.16)", "glow": "rgba(208, 186, 248, 0.11)", "brand": "#e6daf9", "pill": "linear-gradient(135deg, #fbf8ff 0%, #c1b2e0 100%)", "pillText": "#191324"}, {"bg": "linear-gradient(155deg, #1b2832 0%, #10171e 100%)", "border": "rgba(158, 232, 255, 0.45)", "inner": "rgba(158, 232, 255, 0.18)", "glow": "rgba(122, 218, 255, 0.12)", "brand": "#c2efff", "pill": "linear-gradient(135deg, #f3fcff 0%, #86d4f0 100%)", "pillText": "#0c1c26"}];
+(()=>{const st=document.createElement('style');st.id='emb-css';st.textContent=EMB_CSS;document.head.appendChild(st)})();
+
+// Niveau d'un vendeur : 100 XP par demande, +1 XP par tranche de 10 000 COP (même règle que son espace)
+function sellerXpOf(v){
+  const seen=new Set(); let xp=0;
+  S.sales.filter(x=>!x.voided&&x.sellerId===v.id).forEach(x=>{const rk=x.saleRequestId||x.id; if(!seen.has(rk)){seen.add(rk);xp+=100} xp+=(+x.total||0)/10000;});
+  return xp;
+}
+function sellerLevelOf(v){const xp=sellerXpOf(v);let i=0;for(let k=0;k<RANKS.length;k++) if(xp>=RANKS[k].xp) i=k;return {i,xp:Math.round(xp),name:RANKS[i].name};}
+function levelPillHTML(v,key){
+  const L=sellerLevelOf(v), th=RANK_THEMES[L.i];
+  return `<span style="display:inline-flex;align-items:center;gap:8px;width:auto;max-width:max-content;padding:3px 12px 3px 4px;border-radius:999px;background:${th.pill};color:${th.pillText};font-weight:800;font-size:12px;white-space:nowrap"><span style="width:30px;height:30px;flex:0 0 30px;display:inline-flex;align-items:center;justify-content:center">${createEmblemSVG(RANKS[L.i],'cur',key)}</span>${esc(RANKS[L.i].name)}</span>`;
+}
+
+function commissionCard(v,d){
+  const money=n=>fmt(Math.round(+n||0));
+  const L=sellerLevelOf(v), st=storeOf(v.storeId), sp=sellerStorePct(v);
+  const tile=(lbl,val,hi)=>`<div style="background:${hi?'linear-gradient(135deg,#f6dccb,#c98f65)':'#1a1310'};color:${hi?'#2a1a0c':'#f7efe8'};border:1px solid rgba(235,208,176,.18);border-radius:16px;padding:12px 14px"><div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;opacity:.8">${lbl}</div><div style="font-size:20px;font-weight:800;margin-top:4px">${val}</div></div>`;
+  const rows=d.rows.length?d.rows.map(r=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid rgba(235,208,176,.1)"><div style="min-width:0"><div style="font-weight:700">${esc(r.product||'Vente')}</div><div class="muted sm">${esc(r.date)} · ${r.qty||1} × ${money(r.total/(r.qty||1))}</div></div><div style="text-align:right;flex:none"><div style="font-weight:800;color:#f6dccb">${money(r.commission)}</div><div class="muted sm">vente ${money(r.total)}</div></div></div>`).join(''):'<p class="muted">Aucune vente sur cette période.</p>';
+  const months=(d.months&&d.months.length>1)?`<div class="muted sm" style="margin:8px 0 2px">${d.months.map(m=>esc(m.month)+' : '+money(m.total)+(m.bonus?' · prime '+money(m.bonus):'')).join('<br>')}</div>`:'';
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 12px">${levelPillHTML(v,'cc'+v.id)}<span class="muted sm">${L.xp} XP</span></div>`
+    +`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">`
+    +tile('Ventes',money(d.total))+tile('Commission ('+(+v.rate||0)+' %)',money(d.commission))
+    +tile('Prime du palier',money(d.bonus||0))+tile('Total à payer',money(d.grand!=null?d.grand:d.commission),true)
+    +`</div>`
+    +`<div class="muted sm" style="margin:12px 0 2px">Magasin ${esc(st?st.name:'')} (${sp} %) : ${money(d.store)} · Trésor : ${money(d.treasury)}</div>`
+    +months
+    +`<div style="margin-top:12px;font-weight:700">Ventes (${d.rows.length})</div>`
+    +`<div style="max-height:42vh;overflow:auto;margin-top:4px">${rows}</div>`;
+}
 function commissionSheet(v){
   const now=new Date(); const first=new Date(now.getFullYear(),now.getMonth(),1);
   const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -1999,15 +2361,7 @@ function commissionSheet(v){
       let cur=null;
       const draw=()=>{
         const d=commissionData(v,val(el,'cf'),val(el,'ct')); cur=d;
-        const detail=d.rows.length?d.rows.map(r=>'<div class="item" style="display:block;cursor:default;padding:10px 12px"><div class="row" style="justify-content:space-between"><b>'+esc(r.product||'Vente')+'</b><b style="color:#f6dccb">'+fmt(r.commission)+'</b></div>'
-          +'<div class="muted sm" style="margin-top:4px">'+esc(r.date)+' · prix '+fmt(r.total)+' − coût '+fmt(r.cost)+' = bénéfice '+fmt(r.profit)+'</div>'
-          +'<div class="muted sm">Vendeuse '+(+v.rate||0)+' % du prix = '+fmt(r.commission)+' · reste '+fmt(r.rest)+' (magasin '+fmt(r.store)+' · trésor '+fmt(r.treasury)+')</div></div>').join('')
-          :'<p class="muted sm">Aucune vente sur cette période.</p>';
-        el.querySelector('#cres').innerHTML=
-          '<div class="kpis"><div class="kpi"><small>Ventes</small><b style="font-size:18px">'+fmt(d.total)+'</b></div><div class="kpi"><small>Bénéfice (prix − coût)</small><b style="font-size:18px">'+fmt(d.profit)+'</b></div></div>'
-          +'<div class="card" style="margin:10px 0;background:#2a1f17;padding:12px 14px"><div class="sm muted">Commission de '+esc(v.name)+' ('+(+v.rate||0)+' % du prix)</div><div style="font-size:24px;font-weight:800;color:#f6dccb;margin-top:2px">'+fmt(d.commission)+'</div>'+(d.bonus?'<div class="muted sm" style="margin-top:4px">Prime du palier : <b>'+fmt(d.bonus)+'</b> · à payer : <b>'+fmt(d.grand)+'</b>'+(d.months.length>1?'<br>'+d.months.filter(m=>m.bonus).map(m=>esc(m.month)+' : '+fmt(m.bonus)).join(' · '):'')+'</div>':'')+'<div class="muted sm">Magasin '+esc(st?st.name:'')+' ('+sp+' %) : '+fmt(d.store)+' · trésor : '+fmt(d.treasury)+'</div></div>'
-          +'<p class="muted sm" style="margin:0 0 6px">'+d.rows.length+' vente(s). Les ventes annulées sont exclues. Commission = % du prix, même en perte.</p>'
-          +'<div style="display:grid;gap:8px;max-height:45vh;overflow:auto">'+detail+'</div>';
+        el.querySelector('#cres').innerHTML=commissionCard(v,d);
       };
       el.querySelector('#cf').onchange=draw; el.querySelector('#ct').onchange=draw; draw();
       el.querySelector('#cx').onclick=()=>exportCommission(v,cur,val(el,'cf'),val(el,'ct'));
