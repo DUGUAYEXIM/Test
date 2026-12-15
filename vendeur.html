@@ -457,6 +457,7 @@ function back(){ if(stack.length){ history.back(); } }
 window.addEventListener('popstate', ()=>{
   if(stack.length){ route = stack.pop(); render(true); window.scrollTo({top:0}); }
 });
+document.addEventListener('click',e=>{ if(e.target.closest && e.target.closest('.scard')) tabGo('profile'); });
 function tabGo(p){
   if(p==='profile'){ go({p:'profile'}, 'push'); return; }
   if(p==='sell'){ go({p:'sell', q:''}, 'tab'); return; }
@@ -755,7 +756,7 @@ function viewHome(){
   const motiv=t('motiv'), msg=motiv[new Date().getDate()%motiv.length];
   const pend=mine.filter(r=>r.status==='pending').length;
   return `
-  <section class="scard" style="cursor:pointer" onclick="tabGo('profile')">
+  <section class="scard" style="cursor:pointer">
     <div class="sc-top"><span class="sc-brand">ARENITA STARS</span><span class="sc-live">${t('live')}</span></div>
     <div class="sc-mid">
       <div class="sc-mono">${esc(initials(me.name))}</div>
