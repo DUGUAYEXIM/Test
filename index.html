@@ -2115,9 +2115,6 @@ function migrateStores(){
 setTimeout(migrateStores,2000);
 
 /* ---------- Rapport vendeur : même formule que la répartition, avec le % du magasin de la vendeuse ---------- */
-// Primes mensuelles : seule la prime du palier le plus haut atteint est versée (pas de cumul)
-const BONUS_TIERS=[[4000000,180000],[3000000,120000],[2000000,60000],[1000000,20000]];
-function bonusOf(total){for(const [min,amt] of BONUS_TIERS){if((+total||0)>=min)return amt}return 0}
 function commissionData(v,from,to){
   const rows=S.sales.filter(s=>!s.voided&&s.sellerId===v.id&&(!from||s.date>=from)&&(!to||s.date<=to)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   const cost=s=>s.costCOP!=null?(+s.costCOP||0):(+s.costCAD||0)*rate('CAD');
@@ -2135,12 +2132,10 @@ function commissionData(v,from,to){
     return {date:s.date,invoice:s.invoice||s.id,product:s.productName||'',qty:+s.qty||0,total,cost:c,profit:full.profit,base:total,rest:full.rest,commission:full.seller,encaisse:r.seller,store:full.store,treasury:full.treasury};
   });
   const sum=f=>lines.reduce((a,r)=>a+r[f],0);
-  // Paliers appliqués mois par mois (un mois = une prime maximum)
   const byMonth={};
   lines.forEach(l=>{const k=String(l.date).slice(0,7);byMonth[k]=(byMonth[k]||0)+(+l.total||0)});
-  const months=Object.keys(byMonth).sort().map(k=>({month:k,total:byMonth[k],bonus:bonusOf(byMonth[k])}));
-  const bonus=months.reduce((a,m)=>a+m.bonus,0);
-  return {rows:lines,total:sum('total'),cost:sum('cost'),profit:sum('profit'),base:sum('base'),commission:r2(sum('commission')),encaisse:r2(sum('encaisse')),store:r2(sum('store')),treasury:r2(sum('treasury')),bonus,months,grand:r2(sum('commission')+bonus)};
+  const months=Object.keys(byMonth).sort().map(k=>({month:k,total:byMonth[k]}));
+  return {rows:lines,total:sum('total'),cost:sum('cost'),profit:sum('profit'),base:sum('base'),commission:r2(sum('commission')),encaisse:r2(sum('encaisse')),store:r2(sum('store')),treasury:r2(sum('treasury')),months,grand:r2(sum('commission'))};
 }
 /* ================= NIVEAUX : 6 paliers « Collection Prestige » ================= */
 const RANKS = [
@@ -2491,13 +2486,13 @@ function levelPillHTML(v,key){
 function commissionCard(v,d){
   const money=n=>fmt(Math.round(+n||0));
   const L=sellerLevelOf(v), st=storeOf(v.storeId), sp=sellerStorePct(v);
-  const tile=(lbl,val,hi)=>`<div style="background:${hi?'linear-gradient(135deg,#f6dccb,#c98f65)':'#1a1310'};color:${hi?'#2a1a0c':'#f7efe8'};border:1px solid rgba(235,208,176,.18);border-radius:16px;padding:12px 14px"><div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;opacity:.8">${lbl}</div><div style="font-size:20px;font-weight:800;margin-top:4px">${val}</div></div>`;
+  const tile=(lbl,val,hi,wide)=>`<div style="${wide?'grid-column:1/-1;':''}background:${hi?'linear-gradient(135deg,#f6dccb,#c98f65)':'#1a1310'};color:${hi?'#2a1a0c':'#f7efe8'};border:1px solid rgba(235,208,176,.18);border-radius:16px;padding:12px 14px"><div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;opacity:.8">${lbl}</div><div style="font-size:20px;font-weight:800;margin-top:4px">${val}</div></div>`;
   const rows=d.rows.length?d.rows.map(r=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid rgba(235,208,176,.1)"><div style="min-width:0"><div style="font-weight:700">${esc(r.product||'Vente')}</div><div class="muted sm">${esc(r.date)} · ${r.qty||1} × ${money(r.total/(r.qty||1))}</div></div><div style="text-align:right;flex:none"><div style="font-weight:800;color:#f6dccb">${money(r.commission)}</div><div class="muted sm">vente ${money(r.total)}</div></div></div>`).join(''):'<p class="muted">Aucune vente sur cette période.</p>';
-  const months=(d.months&&d.months.length>1)?`<div class="muted sm" style="margin:8px 0 2px">${d.months.map(m=>esc(m.month)+' : '+money(m.total)+(m.bonus?' · prime '+money(m.bonus):'')).join('<br>')}</div>`:'';
+  const months=(d.months&&d.months.length>1)?`<div class="muted sm" style="margin:8px 0 2px">${d.months.map(m=>esc(m.month)+' : '+money(m.total)).join('<br>')}</div>`:'';
   return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 12px">${levelPillHTML(v,'cc'+v.id)}<span class="muted sm">${L.xp} XP</span></div>`
     +`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">`
     +tile('Ventes',money(d.total))+tile('Commission ('+(+v.rate||0)+' %)',money(d.commission))
-    +tile('Prime du palier',money(d.bonus||0))+tile('Total à payer',money(d.grand!=null?d.grand:d.commission),true)
+    +tile('Total à payer',money(d.grand!=null?d.grand:d.commission),true,true)
     +`</div>`
     +`<div class="muted sm" style="margin:12px 0 2px">Magasin ${esc(st?st.name:'')} (${sp} %) : ${money(d.store)} · Trésor : ${money(d.treasury)}</div>`
     +months
