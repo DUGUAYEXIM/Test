@@ -1569,5 +1569,33 @@ init();
 })();
 
 </script>
+<script>
+/* Présence : envoie « vu » et « dernière connexion » à l’admin.
+   Ne crée aucune nouvelle connexion Firebase et n’ajoute aucun écouteur de connexion :
+   elle réutilise auth/db de la page et ne démarre qu’une fois le vendeur reconnu (me). */
+(function(){
+  let started=false, timer=null;
+  function send(first){
+    try{
+      if(typeof auth==='undefined'||!auth||typeof db==='undefined'||!db) return;
+      const u=auth.currentUser; if(!u) return;
+      const data={lastSeen:Date.now()};
+      if(first){ const t=u.metadata&&u.metadata.lastSignInTime; data.lastLogin=t?new Date(t).getTime():Date.now(); }
+      db.collection('sellers').doc(u.uid).set(data,{merge:true})
+        .catch(e=>console.warn('presence:',e&&e.message));
+    }catch(e){ console.warn('presence:',e&&e.message); }
+  }
+  function start(){
+    if(started) return; started=true;
+    send(true);
+    timer=setInterval(()=>{ if(!document.hidden) send(false); },60000);
+    document.addEventListener('visibilitychange',()=>{ if(!document.hidden) send(false); });
+  }
+  const wait=setInterval(()=>{
+    try{ if(typeof me!=='undefined' && me && me.uid){ clearInterval(wait); start(); } }catch(e){}
+  },1000);
+  setTimeout(()=>clearInterval(wait),600000);
+})();
+</script>
 </body>
 </html>
