@@ -1569,35 +1569,5 @@ init();
 })();
 
 </script>
-<script>
-/*
-  presence.js — à ajouter dans vendeur.html (après les scripts Firebase et l’initialisation).
-  Envoie au compte admin : « vu » (toutes les 60 s) et « dernière connexion ».
-  Les champs sont écrits sur le document sellers/{uid} avec merge, sans toucher au reste.
-*/
-(function () {
-  if (typeof firebase === 'undefined' || !firebase.apps || !firebase.apps.length) return;
-  const auth = firebase.auth();
-  const db = firebase.firestore();
-
-  async function seen(u) {
-    try {
-      await db.collection('sellers').doc(u.uid).set({ lastSeen: Date.now() }, { merge: true });
-    } catch (e) { console.warn('presence:', e && e.message); }
-  }
-
-  auth.onAuthStateChanged(async (u) => {
-    if (!u) return;
-    // Dernière vraie connexion = moment de l’ouverture de session par Firebase Auth
-    const last = u.metadata && u.metadata.lastSignInTime ? new Date(u.metadata.lastSignInTime).getTime() : Date.now();
-    try {
-      await db.collection('sellers').doc(u.uid).set({ lastLogin: last, lastSeen: Date.now() }, { merge: true });
-    } catch (e) { console.warn('presence:', e && e.message); }
-    setInterval(() => { if (!document.hidden && auth.currentUser) seen(auth.currentUser); }, 60000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && auth.currentUser) seen(auth.currentUser); });
-  });
-})();
-
-</script>
 </body>
 </html>
