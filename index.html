@@ -1793,7 +1793,7 @@ function sellersOverview(){
   const rows=S.sellers.filter(v=>!v.deleted).map(v=>({v,d:commissionData(v,m.from,m.to)})).sort((a,b)=>b.d.commission-a.d.commission);
   const tot=rows.reduce((a,r)=>a+r.d.commission,0);
   const cards=rows.length?rows.map(({v,d})=>'<button type="button" data-commopen="'+esc(v.id)+'" style="display:block;width:100%;text-align:left;padding:16px;margin:0 0 12px;border-radius:18px;border:1px solid rgba(214,160,130,.25);background:linear-gradient(180deg,#1f1611,#130e0b);color:inherit">'
-    +'<div class="row" style="justify-content:space-between;align-items:flex-start"><div style="min-width:0"><b style="font-size:17px">'+esc(v.name)+'</b><div class="muted sm" style="margin-top:2px">Part : '+(+v.rate||0)+' % du prix · '+d.rows.length+' vente(s) ce mois · dont encaissé '+fmt(d.encaisse||0)+'</div></div>'
+    +'<div class="row" style="justify-content:space-between;align-items:flex-start"><div style="min-width:0"><b style="font-size:17px">'+esc(v.name)+'</b>'+presHTML(v)+'<div class="muted sm" style="margin-top:2px">Part : '+(+v.rate||0)+' % du prix · '+d.rows.length+' vente(s) ce mois · dont encaissé '+fmt(d.encaisse||0)+'</div></div>'
     +'<div style="text-align:right;flex:none"><div class="muted sm">Commission</div><b style="font-size:20px;color:#f6dccb">'+fmt(d.commission)+'</b></div></div>'
     +'<div class="muted sm" style="margin-top:8px">Ventes '+fmt(d.total)+' · bénéfice '+fmt(d.profit)+' · tape pour le détail →</div></button>').join('')
     :'<div class="empty">Aucun vendeur pour le moment. Ajoute un vendeur ci-dessous.</div>';
@@ -3262,6 +3262,25 @@ function pWallets(){
     +`<h3 style="margin-top:18px">Historique</h3><div class="seg" style="margin-bottom:10px">${seg}</div>`
     +(shown.length?`<div class="card" style="padding:6px 18px">${rows}</div>`:'<div class="empty">Aucun mouvement pour le moment.</div>');
 }
+/* ===== Présence des vendeurs (en ligne / dernière connexion) ===== */
+let PRES={};
+function presHTML(v){
+  const p=v&&v.authUid?PRES[v.authUid]:null;
+  if(!p||!p.lastSeen)return '<div class="muted sm" style="margin-top:2px">Jamais connecté</div>';
+  const seen=+p.lastSeen, online=Date.now()-seen<3*60000;
+  const ago=(()=>{const d=Date.now()-seen;if(d<60000)return 'à l’instant';const m=Math.floor(d/60000);if(m<60)return 'il y a '+m+' min';const h=Math.floor(m/60);if(h<24)return 'il y a '+h+' h';return 'le '+new Date(seen).toLocaleDateString('fr-FR')})();
+  const log=p.lastLogin?new Date(+p.lastLogin).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+  return `<div class="sm" style="margin-top:2px"><span style="color:${online?'var(--green)':'var(--muted)'};font-weight:650">${online?'🟢 En ligne':'⚪ Hors ligne'}</span> · vu ${ago}${log?`<br>Dernière connexion : ${log}`:''}</div>`;
+}
+function startPresence(n){
+  n=n||0;
+  if(!PUB||!PUB.db){ if(n<60) setTimeout(()=>startPresence(n+1),300); return }
+  PUB.db.collection('sellers').onSnapshot(snap=>{
+    const m={};
+    snap.forEach(d=>{const x=d.data()||{};const ts=v=>v&&v.toMillis?v.toMillis():(v?+v:0);m[d.id]={lastSeen:ts(x.lastSeen),lastLogin:ts(x.lastLogin)}});
+    PRES=m; if(typeof render==='function')render();
+  },e=>{ console.warn('presence:',e&&e.message) });
+}
 /* ===== Catégories de dépenses, camembert et répartition des paiements ===== */
 const EXP_CATS=['Logement','Supermarché','Transport','Services (eau, électricité, internet)','Personnel','Achats marchandises','Autre'];
 function catSelHTML(sel){return '<label for="wcat">Catégorie</label><select id="wcat">'+EXP_CATS.map(c=>`<option${c===sel?' selected':''}>${c}</option>`).join('')+'</select>'}
@@ -3358,6 +3377,7 @@ document.addEventListener('click',async e=>{
   if(a==='del'){if(!guard())return;if(await ask('Supprimer ce mouvement ? Le solde sera recalculé.','Supprimer'))updDoc('cashmoves',b.dataset.wid,{deleted:true});return}
   walletSheet(a);
 });
+startPresence(0);
 </script>
 
 </body></html>
