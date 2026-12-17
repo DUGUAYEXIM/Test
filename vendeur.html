@@ -1582,11 +1582,20 @@ init();
       const data={lastSeen:Date.now()};
       if(first){ const t=u.metadata&&u.metadata.lastSignInTime; data.lastLogin=t?new Date(t).getTime():Date.now(); }
       db.collection('sellers').doc(u.uid).set(data,{merge:true})
-        .catch(e=>console.warn('presence:',e&&e.message));
-    }catch(e){ console.warn('presence:',e&&e.message); }
+        .then(()=>showStatus('Présence : envoyée ✓ '+new Date().toLocaleTimeString('fr-FR'),true))
+        .catch(e=>{ console.warn('presence:',e&&e.message); showStatus('Présence : erreur — '+(e&&e.message||e),false); });
+    }catch(e){ console.warn('presence:',e&&e.message); showStatus('Présence : erreur — '+(e&&e.message||e),false); }
+  }
+  function showStatus(t,ok){
+    let el=document.getElementById('presence-status');
+    if(!el){ el=document.createElement('div'); el.id='presence-status';
+      el.style.cssText='position:fixed;left:8px;bottom:8px;z-index:99;font:12px system-ui,sans-serif;padding:6px 10px;border-radius:10px;max-width:80vw;background:rgba(10,9,8,.9);border:1px solid rgba(214,160,130,.35);color:#f7efe8;pointer-events:none';
+      document.body.appendChild(el); }
+    el.textContent=t; el.style.color=ok?'#8fd19e':'#e8858a';
   }
   function start(){
     if(started) return; started=true;
+    showStatus('Présence : en cours…',true);
     send(true);
     timer=setInterval(()=>{ if(!document.hidden) send(false); },60000);
     document.addEventListener('visibilitychange',()=>{ if(!document.hidden) send(false); });
