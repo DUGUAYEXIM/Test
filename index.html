@@ -3227,7 +3227,7 @@ function pmGet(el){const b=el.querySelector('#pmeth button.on');return b?b.datas
 /* Tous les mouvements : paiements clients + entrées/dépenses/transferts manuels */
 function wLines(){
   const L=[];
-  S.payments.forEach(p=>{if(p.voided)return;const c=cust(p.customerId);L.push({id:null,t:p.createdAt||0,d:p.date||'',acc:wAcc(p.method),amt:+p.amount||0,sign:1,kind:'client',label:'Paiement client'+(c?' · '+c.name:'')})});
+  S.payments.forEach(p=>{if(p.voided)return;const c=cust(p.customerId);L.push({id:null,pid:p.id,t:p.createdAt||0,d:p.date||'',acc:wAcc(p.method),amt:+p.amount||0,sign:1,kind:'client',label:'Paiement client'+(c?' · '+c.name:'')})});
   S.cashmoves.forEach(m=>{const amt=+m.amount||0,t=m.createdAt||0,d=m.date||'';
     if(m.type==='transfer'){
       L.push({id:m.id,t,d,acc:m.from,amt,sign:-1,kind:'transfer',label:'Transfert vers '+wName(m.to)});
@@ -3255,13 +3255,74 @@ function pWallets(){
   const actions=CAN?`<div class="row" style="gap:8px;margin:0 0 14px"><button class="btn primary" data-wact="in" style="flex:1">＋ Entrée</button><button class="btn" data-wact="out" style="flex:1">− Dépense</button><button class="btn" data-wact="transfer" style="flex:1">⇄ Transfert</button></div>`:'';
   const shown=L.filter(x=>wFilt==='all'||x.acc===wFilt).sort((a,b)=>String(b.d).localeCompare(String(a.d))||b.t-a.t).slice(0,60);
   const seg=[['all','Tous'],...WALLETS.map(w=>[w.k,w.n])].map(([k,n])=>`<button type="button" data-wf="${k}" class="${wFilt===k?'on':''}">${n}</button>`).join('');
-  const rows=shown.map(x=>`<div class="hist" style="padding:12px 0"><div style="flex:1;min-width:0"><div style="font-weight:650">${esc(x.label)}</div><div class="muted sm">${esc(dlong(x.d))} · ${esc(wName(x.acc))}</div></div><div style="text-align:right;flex:none;display:flex;align-items:center;gap:8px"><b style="color:${x.sign>0?'var(--green)':'var(--rose)'}">${x.sign>0?'+':'−'}${fmt(x.amt)}</b>${x.id&&CAN?`<button class="btn" data-wact="del" data-wid="${esc(x.id)}" style="padding:6px 10px;margin:0" aria-label="Supprimer">🗑</button>`:''}</div></div>`).join('');
+  const rows=shown.map(x=>`<div class="hist" style="padding:12px 0"><div style="flex:1;min-width:0"><div style="font-weight:650">${esc(x.label)}</div><div class="muted sm">${esc(dlong(x.d))} · ${esc(wName(x.acc))}</div></div><div style="text-align:right;flex:none;display:flex;align-items:center;gap:8px">${x.pid?`<button class="btn fix" data-psplit="${esc(x.pid)}" aria-label="Où va ce paiement" style="min-height:34px;padding:0 10px">＋</button>`:''}<b style="color:${x.sign>0?'var(--green)':'var(--rose)'}">${x.sign>0?'+':'−'}${fmt(x.amt)}</b>${x.id&&CAN?`<button class="btn" data-wact="del" data-wid="${esc(x.id)}" style="padding:6px 10px;margin:0" aria-label="Supprimer">🗑</button>`:''}</div></div>`).join('');
   return `<div class="kpis k3" style="margin:0 0 12px"><div class="kpi"><small>Total disponible</small><b>${fmt(tot)}</b></div><div class="kpi"><small>Reçu des clients</small><b style="color:var(--green)">${fmt(allClients)}</b></div><div class="kpi"><small>Dépensé</small><b>${fmt(allOut)}</b></div></div>`
     +`<p class="muted sm" style="margin:0 0 12px">Les paiements des clients s’ajoutent automatiquement au compte choisi. Les achats et dépenses se retirent du compte choisi.</p>`
-    +cards+actions
+    +cards+actions+expPie()
     +`<h3 style="margin-top:18px">Historique</h3><div class="seg" style="margin-bottom:10px">${seg}</div>`
     +(shown.length?`<div class="card" style="padding:6px 18px">${rows}</div>`:'<div class="empty">Aucun mouvement pour le moment.</div>');
 }
+/* ===== Catégories de dépenses, camembert et répartition des paiements ===== */
+const EXP_CATS=['Logement','Supermarché','Transport','Services (eau, électricité, internet)','Personnel','Achats marchandises','Autre'];
+function catSelHTML(sel){return '<label for="wcat">Catégorie</label><select id="wcat">'+EXP_CATS.map(c=>`<option${c===sel?' selected':''}>${c}</option>`).join('')+'</select>'}
+function guessCat(label){
+  const l=String(label||'').toLowerCase();
+  if(/appart|loyer|arriend|logement|maison|casa|arriendo/.test(l))return 'Logement';
+  if(/\bd1\b|\bara\b|éxito|exito|carulla|olímpica|olimpica|jumbo|tienda|super|mercado|marché|supermar|\bepa\b/.test(l))return 'Supermarché';
+  if(/uber|taxi|bus\b|transport|gasolina|peaje|moto|didi|essence/.test(l))return 'Transport';
+  if(/eau|agua|électric|electric|energ|luz|\bgaz\b|internet|wifi|téléph|telefon|celular|factura|servicio|facture/.test(l))return 'Services (eau, électricité, internet)';
+  if(/salaire|salario|personnel|nómina|nomina|paie|employ/.test(l))return 'Personnel';
+  if(/achat|compra|stock|marchand|producto|mercanc|article/.test(l))return 'Achats marchandises';
+  return 'Autre';
+}
+function catOf(m){return m.category||guessCat(m.label)}
+function expPie(){
+  const out=S.cashmoves.filter(m=>m.type==='out'&&!m.deleted&&!m.voided);
+  const by={};out.forEach(m=>{const c=catOf(m);by[c]=(by[c]||0)+(+m.amount||0)});
+  const tot=Object.values(by).reduce((a,b)=>a+b,0);
+  if(!tot)return '<div class="card" style="margin:0 0 10px;padding:14px 16px"><div style="font-weight:700;font-size:17px">📊 Où va mon argent</div><div class="muted sm" style="margin-top:6px">Aucune dépense enregistrée.</div></div>';
+  const COL=['#e8b99a','#8fb4d9','#9bd4a3','#e6d28a','#c79ad6','#d98a8a','#8fd1d1'];
+  const ents=Object.entries(by).sort((a,b)=>b[1]-a[1]);
+  let a0=-Math.PI/2;
+  const slices=ents.map(([k,v],i)=>{
+    const col=COL[i%COL.length];
+    if(ents.length===1)return `<circle cx="60" cy="60" r="50" fill="${col}"/>`;
+    const a1=a0+2*Math.PI*v/tot, large=(a1-a0)>Math.PI?1:0;
+    const x0=(60+50*Math.cos(a0)).toFixed(2),y0=(60+50*Math.sin(a0)).toFixed(2),x1=(60+50*Math.cos(a1)).toFixed(2),y1=(60+50*Math.sin(a1)).toFixed(2);
+    a0=a1;
+    return `<path d="M60,60 L${x0},${y0} A50,50 0 ${large},1 ${x1},${y1} Z" fill="${col}" stroke="#1a1310" stroke-width="1"/>`;
+  }).join('');
+  const legend=ents.map(([k,v],i)=>`<div class="row" style="justify-content:space-between;align-items:center;margin:6px 0;gap:8px"><span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${COL[i%COL.length]};margin-right:6px"></span>${esc(k)}</span><span class="muted sm">${fmt(v)} · ${Math.round(v/tot*100)} %</span></div>`).join('');
+  return `<div class="card" style="margin:0 0 10px;padding:14px 16px"><div style="font-weight:700;font-size:17px;margin-bottom:10px">📊 Où va mon argent</div><div class="row" style="gap:16px;align-items:center;flex-wrap:wrap"><svg viewBox="0 0 120 120" width="150" height="150" style="flex:none">${slices}</svg><div style="flex:1;min-width:160px">${legend}</div></div><div class="muted sm" style="margin-top:8px">Total dépensé : ${fmt(tot)}</div></div>`;
+}
+function paySplitSheet(pid){
+  const p=S.payments.find(x=>x.id===pid); if(!p)return info('Paiement introuvable.');
+  const amt=+p.amount||0;
+  const s=S.sales.find(x=>x.id===p.saleId);
+  let body;
+  if(!s||s.voided){
+    body=`<p class="muted">Vente liée introuvable. Ce paiement de ${fmt(amt)} n’a pas de répartition.</p>`;
+  }else{
+    const v=s.sellerId?sellerById(s.sellerId):null;
+    const sid=storeOfSale(s), st=storeOf(sid);
+    const T=+s.total||0, cost=saleCost(s), pct=storePctOf(st);
+    const dia=v?diamondSaleIds(v):new Set();
+    const rate=v?(dia.has(s.id)?Math.max(+v.rate||0,12.5):(+v.rate||0)):0;
+    const sb=v&&v.base==='margin'?'margin':'sale';
+    const before=(paidMap()[s.id]||0)-amt;
+    const a=splitSale(T,cost,rate,pct,before,sb), b=splitSale(T,cost,rate,pct,before+amt,sb);
+    const d=k=>r2(b[k]-a[k]);
+    const tre=r2(d('capital')+d('treasury'));
+    const row=(l,x,sub)=>`<div style="margin:12px 0"><div class="row" style="justify-content:space-between;gap:8px"><span>${l}</span><b>${fmt(x)}</b></div>${sub?`<div class="muted sm" style="margin-top:2px">${sub}</div>`:''}</div>`;
+    body=`<p class="muted sm" style="margin-top:0">Vente ${esc(s.invoice||s.id)} · ${esc(s.productName||'')} · prix ${fmt(T)}</p>`
+      +row(`Trésor`,tre,`dont coût du stock ${fmt(d('capital'))} · bénéfice ${fmt(d('treasury'))}`)
+      +row(`Commission ${v?esc(v.name):'vendeuse'} (${rate} %)`,d('seller'),v?(v.base==='margin'?'calculée sur le profit':'calculée sur le prix de vente'):'')
+      +row(`Magasin ${st?esc(st.name):''} (${pct} %)`,d('store'),'part du bénéfice restant')
+      +`<div class="row" style="justify-content:space-between;gap:8px;border-top:1px solid rgba(255,255,255,.12);padding-top:12px;margin-top:6px"><b>Total du paiement</b><b>${fmt(amt)}</b></div>`;
+  }
+  sheet('Où va ce paiement',body,`<button class="btn primary block" id="pso">OK</button>`,(el,close)=>{el.querySelector('#pso').onclick=close});
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-psplit]');if(!b)return;paySplitSheet(b.dataset.psplit)});
 function walletSheet(type,acc){
   if(!guard())return;
   const t={in:'Ajouter une entrée',out:'Dépense / achat',transfer:'Transfert entre comptes'}[type];
@@ -3269,7 +3330,7 @@ function walletSheet(type,acc){
   const a0=acc||'cash',a1=WALLETS.find(w=>w.k!==a0).k;
   const fields=type==='transfer'
     ?`<label for="wfrom">Depuis</label><select id="wfrom">${opts(a0)}</select><label for="wto">Vers</label><select id="wto">${opts(a1)}</select>`
-    :`<label for="wacc">Compte</label><select id="wacc">${opts(a0)}</select><label for="wlbl">${type==='in'?'D’où vient cet argent ?':'Pour quoi ?'}</label><input id="wlbl" placeholder="${type==='in'?'Ex : dépôt, vente spéciale…':'Ex : achat de produits, transport…'}">`;
+    :`<label for="wacc">Compte</label><select id="wacc">${opts(a0)}</select><label for="wlbl">${type==='in'?'D’où vient cet argent ?':'Pour quoi ?'}</label><input id="wlbl" placeholder="${type==='in'?'Ex : dépôt, vente spéciale…':'Ex : achat de produits, transport…'}">${type==='out'?catSelHTML(''):''}`;
   const hint=type==='in'?'Pour ajouter de l’argent qui n’est pas un paiement client.':type==='out'?'Retire le montant du compte choisi (achat d’articles, transport, etc.).':'Déplace de l’argent d’un compte à l’autre (ex. retrait cash vers Bancolombia). Le total ne change pas.';
   sheet(t,`<p class="muted sm" style="margin-top:0">${hint}</p>${fields}<label for="wamt">Montant (COP)</label><input id="wamt" type="number" inputmode="numeric" min="1" placeholder="0" style="font-size:22px;font-weight:700;text-align:center">`,
   `<button class="btn primary block" id="wok" style="min-height:54px;font-size:17px">Enregistrer</button>`,
@@ -3280,7 +3341,7 @@ function walletSheet(type,acc){
       if(!(a>0))return info('Entre un montant valide.');
       const mv={type,amount:a,date:today(),createdAt:Date.now()};
       if(type==='transfer'){const f=val(el,'wfrom'),to=val(el,'wto');if(f===to)return info('Choisis deux comptes différents.');Object.assign(mv,{from:f,to})}
-      else{mv.account=val(el,'wacc');mv.label=(val(el,'wlbl')||'').trim()||(type==='in'?'Entrée':'Dépense')}
+      else{mv.account=val(el,'wacc');mv.label=(val(el,'wlbl')||'').trim()||(type==='in'?'Entrée':'Dépense');if(type==='out')mv.category=val(el,'wcat')||'Autre'}
       if(type==='out'||type==='transfer'){
         const src=type==='out'?mv.account:mv.from;const bal=wSums(wLines())[src].bal;
         if(a>bal&&!await ask('Ce compte n’a pas assez d’argent (solde : '+fmt(bal)+'). Continuer quand même ?','Continuer'))return;
