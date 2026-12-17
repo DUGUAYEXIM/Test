@@ -175,7 +175,16 @@
       const a = await db.collection('admins').doc(u.uid).get();
       if(a.exists){ location.replace('index.html'); return; }
       const s = await db.collection('sellers').doc(u.uid).get();
-      if(s.exists && s.data().active === true){ location.replace('vendeur.html'); return; }
+      if(s.exists && s.data().active === true){
+        // Enregistre la dernière connexion dans le cloud (visible côté admin)
+        try{
+          await Promise.race([
+            db.collection('sellers').doc(u.uid).set({lastLogin: Date.now()}, {merge: true}),
+            new Promise(r => setTimeout(r, 2500))
+          ]);
+        }catch(e){ console.warn('lastLogin:', e && e.message); }
+        location.replace('vendeur.html'); return;
+      }
       await auth.signOut();
       routing = false;
       msg('noaccess','err');
