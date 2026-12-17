@@ -2073,7 +2073,7 @@ function pSellers(){
     const units=S.products.filter(p=>!p.archived&&!p.deleted&&p.ownerId===st.id).reduce((a,p)=>a+Math.max(0,k.stock(p)),0);
     const rows=sellers.length?sellers.map(v=>{const d=commissionData(v,m.from,m.to);
       return '<div class="item" style="display:flex;gap:10px;align-items:center;padding:12px 14px">'
-        +'<button data-commopen="'+esc(v.id)+'" style="flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;color:inherit"><div>'+levelPillHTML(v,'sl'+v.id)+'</div><div><b>'+esc(v.name)+'</b></div><div class="muted sm">Part '+(+v.rate||0)+' % du prix · '+d.rows.length+' vente(s) ce mois</div></button>'
+        +'<button data-commopen="'+esc(v.id)+'" style="flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;color:inherit"><div>'+levelPillHTML(v,'sl'+v.id)+'</div><div><b>'+esc(v.name)+'</b></div><div class="muted sm">Part '+(+v.rate||0)+' % du prix · '+d.rows.length+' vente(s) ce mois</div>'+presHTML(v)+'</button>'
         +'<div style="text-align:right;flex:none;margin-right:6px"><div class="muted sm">Commission</div><b style="color:#f6dccb">'+fmt(d.commission)+'</b></div>'
         +'<button data-vedit="'+esc(v.id)+'" class="btn" style="margin:0;min-height:38px;padding:0 10px;flex:none">✏</button></div>';}).join('')
       :'<p class="muted sm" style="margin:4px 0">Aucun vendeur dans ce magasin.</p>';
@@ -3265,7 +3265,8 @@ function pWallets(){
 /* ===== Présence des vendeurs (en ligne / dernière connexion) ===== */
 let PRES={};
 function presHTML(v){
-  const p=v&&v.authUid?PRES[v.authUid]:null;
+  if(!v||!v.authUid)return '<div class="muted sm" style="margin-top:2px">Pas de compte lié</div>';
+  const p=PRES[v.authUid];
   if(!p||!p.lastSeen)return '<div class="muted sm" style="margin-top:2px">Jamais connecté</div>';
   const seen=+p.lastSeen, online=Date.now()-seen<3*60000;
   const ago=(()=>{const d=Date.now()-seen;if(d<60000)return 'à l’instant';const m=Math.floor(d/60000);if(m<60)return 'il y a '+m+' min';const h=Math.floor(m/60);if(h<24)return 'il y a '+h+' h';return 'le '+new Date(seen).toLocaleDateString('fr-FR')})();
